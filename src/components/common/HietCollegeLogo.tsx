@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
+import { cn } from '../../lib/cn';
 
 interface Props {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -16,7 +17,6 @@ export const HietCollegeLogo: React.FC<Props> = ({
 }) => {
   const [imageError, setImageError] = useState(false);
 
-  // Dimensions based on size
   const iconSizes = {
     sm: 'w-7 h-7 text-xs',
     md: 'w-10 h-10 text-sm',
@@ -24,47 +24,47 @@ export const HietCollegeLogo: React.FC<Props> = ({
     xl: 'w-20 h-20 text-xl'
   };
 
-  // Official emblem of HIET Shahpur (Authentic gear crest + Dhauladhar peaks + Motto)
   const renderEmblem = () => (
-    <div 
-      className={`relative group/emblem ${iconSizes[size]} rounded-2xl bg-white flex items-center justify-center p-1 shrink-0 shadow-lg ${
-        glow ? 'shadow-blue-600/20 ring-2 ring-blue-500/20' : ''
-      } border border-slate-200/90 transform hover:scale-105 transition-all duration-300`}
+    <div
+      className={cn(
+        'relative group/emblem rounded-2xl bg-white flex items-center justify-center p-1 shrink-0 border border-slate-200/90 transition-all duration-300 hover:scale-105',
+        iconSizes[size],
+        glow ? 'shadow-md shadow-[#0f2942]/10 ring-2 ring-[#0f2942]/10' : 'shadow-xs'
+      )}
     >
-      {/* Background soft glow */}
-      <div className="absolute inset-0 bg-radial-glow from-blue-500/10 dark:from-white/5 to-transparent rounded-2xl pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-transparent rounded-2xl pointer-events-none" />
 
-      {/* Official Real HIET College Logo */}
       {!imageError ? (
         <img
           src="/images/hiet_crest.png"
           alt="HIET College Official Logo"
           onError={() => setImageError(true)}
-          className="w-full h-full object-contain filter drop-shadow-xs group-hover/emblem:scale-105 group-hover/emblem:rotate-2 transition-transform duration-300"
+          className="w-full h-full object-contain drop-shadow-xs group-hover/emblem:scale-105 transition-transform duration-300"
         />
       ) : (
-        <GraduationCap className="w-4/5 h-4/5 text-blue-600 dark:text-white" />
+        <GraduationCap className="w-4/5 h-4/5 text-[#0f2942]" />
       )}
 
-      {/* Glowing live beacon dot */}
-      <span className="absolute -top-1 -right-1 flex h-3 w-3">
+      <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-400 border-2 border-slate-900 dark:border-[#141414]" />
+        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border-2 border-white" />
       </span>
     </div>
   );
 
   if (variant === 'icon-only') {
-    return <div className={`inline-flex ${className}`}>{renderEmblem()}</div>;
+    return <div className={cn('inline-flex', className)}>{renderEmblem()}</div>;
   }
 
   if (variant === 'badge') {
     return (
-      <div className={`inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs max-w-full ${className}`}>
+      <div className={cn('inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white border border-slate-200 shadow-2xs max-w-full', className)}>
         {renderEmblem()}
         <div className="text-left min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="font-extrabold text-xs sm:text-sm text-[#0f2942] tracking-tight">HIET GROUP OF INSTITUTIONS</span>
+            <span className="font-display font-extrabold text-xs sm:text-sm text-[#0f2942] tracking-tight">
+              HIET GROUP OF INSTITUTIONS
+            </span>
           </div>
           <p className="text-[10px] text-slate-500 font-medium truncate">Vidyanagar, Shahpur (H.P.)</p>
         </div>
@@ -72,13 +72,12 @@ export const HietCollegeLogo: React.FC<Props> = ({
     );
   }
 
-  // Full Brand Lockup
   return (
-    <div className={`flex items-center gap-2 sm:gap-3 select-none min-w-0 ${className}`}>
+    <div className={cn('flex items-center gap-2 sm:gap-3 select-none min-w-0', className)}>
       {renderEmblem()}
       <div className="text-left min-w-0">
         <div className="flex items-center gap-1 sm:gap-2">
-          <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#0f2942] shrink-0">
+          <span className="font-display font-extrabold text-sm sm:text-base tracking-tight text-[#0f2942] shrink-0">
             HIET GROUP OF INSTITUTIONS
           </span>
         </div>

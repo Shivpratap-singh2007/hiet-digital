@@ -50,6 +50,9 @@ import { TimetableSlot, LeaveRequest, AttendanceRecord } from '../types';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatCard } from '../components/common/StatCard';
 import { CampusHero } from '../components/common/CampusHero';
+import { Card } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { Alert, AlertDescription } from '../components/ui/alert';
 
 // Module Subviews
 import { AttendanceView } from '../components/student/AttendanceView';
@@ -371,21 +374,23 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
 
       {/* 2. Statutory Attendance Warning (Preserved HPTU 75% Regulation) */}
       {attendanceStats.percentage < 75 && myAttendance.length > 0 && (
-        <div className="p-3.5 bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-300">
+        <Alert variant="destructive" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 px-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span className="truncate">
+            <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertDescription className="truncate">
               <strong>Statutory Requirement:</strong> Aggregate attendance is at {attendanceStats.percentage}%, below the HPTU mandatory 75% examination eligibility threshold.
-            </span>
+            </AlertDescription>
           </div>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={() => onNavigateTab('attendance')}
-            className="font-bold underline hover:text-rose-950 dark:hover:text-rose-200 whitespace-nowrap cursor-pointer shrink-0 self-end sm:self-auto text-xs"
+            className="text-rose-800 hover:text-rose-950 font-bold whitespace-nowrap shrink-0 self-end sm:self-auto"
           >
             Review Attendance Details →
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       {/* 3. Essential Quick Actions (Minimal row of institutional services) */}
@@ -394,14 +399,14 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
           id="scan_attendance"
           type="button"
           onClick={() => onNavigateTab('attendance')}
-          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 hover:border-[#123D70] dark:hover:border-slate-700 shadow-2xs hover:shadow-xs transition text-left flex items-center gap-2.5 cursor-pointer group"
+          className="p-3 rounded-2xl bg-white border border-[#D7DEE8] hover:border-[#0f2942] shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all text-left flex items-center gap-2.5 cursor-pointer group"
         >
-          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#123D70] dark:text-sky-400 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#0f2942] flex items-center justify-center shrink-0 border border-blue-100 group-hover:scale-105 transition-transform">
             <QrCode className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#172B4D] dark:text-white truncate">Attendance</div>
-            <div className="text-[10px] text-[#64748B] dark:text-slate-400 truncate">Scan Lecture</div>
+            <div className="text-xs font-bold text-[#172B4D] truncate">Attendance</div>
+            <div className="text-[10px] text-[#64748B] truncate">Scan Lecture</div>
           </div>
         </button>
 
@@ -409,14 +414,14 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
           id="gate_pass"
           type="button"
           onClick={() => onNavigateTab('gate_pass' as any)}
-          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 hover:border-[#123D70] dark:hover:border-slate-700 shadow-2xs hover:shadow-xs transition text-left flex items-center gap-2.5 cursor-pointer group"
+          className="p-3 rounded-2xl bg-white border border-[#D7DEE8] hover:border-[#0f2942] shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all text-left flex items-center gap-2.5 cursor-pointer group"
         >
-          <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-100 dark:border-emerald-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100 group-hover:scale-105 transition-transform">
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#172B4D] dark:text-white truncate">Gate Pass</div>
-            <div className="text-[10px] text-[#64748B] dark:text-slate-400 truncate">QR Movement</div>
+            <div className="text-xs font-bold text-[#172B4D] truncate">Gate Pass</div>
+            <div className="text-[10px] text-[#64748B] truncate">QR Movement</div>
           </div>
         </button>
 
@@ -424,14 +429,14 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
           id="hostel_outpass"
           type="button"
           onClick={() => onNavigateTab('hostel_outpass' as any)}
-          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 hover:border-[#123D70] dark:hover:border-slate-700 shadow-2xs hover:shadow-xs transition text-left flex items-center gap-2.5 cursor-pointer group"
+          className="p-3 rounded-2xl bg-white border border-[#D7DEE8] hover:border-[#0f2942] shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all text-left flex items-center gap-2.5 cursor-pointer group"
         >
-          <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 border border-purple-100 dark:border-purple-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100 group-hover:scale-105 transition-transform">
             <Home className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#172B4D] dark:text-white truncate">Hostel Pass</div>
-            <div className="text-[10px] text-[#64748B] dark:text-slate-400 truncate">Night Outpass</div>
+            <div className="text-xs font-bold text-[#172B4D] truncate">Hostel Pass</div>
+            <div className="text-[10px] text-[#64748B] truncate">Night Outpass</div>
           </div>
         </button>
 
@@ -439,14 +444,14 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
           id="apply_leave"
           type="button"
           onClick={() => onNavigateTab('leaves')}
-          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 hover:border-[#123D70] dark:hover:border-slate-700 shadow-2xs hover:shadow-xs transition text-left flex items-center gap-2.5 cursor-pointer group"
+          className="p-3 rounded-2xl bg-white border border-[#D7DEE8] hover:border-[#0f2942] shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all text-left flex items-center gap-2.5 cursor-pointer group"
         >
-          <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-100 dark:border-amber-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100 group-hover:scale-105 transition-transform">
             <FileText className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#172B4D] dark:text-white truncate">Leave</div>
-            <div className="text-[10px] text-[#64748B] dark:text-slate-400 truncate">Apply Leave</div>
+            <div className="text-xs font-bold text-[#172B4D] truncate">Leave</div>
+            <div className="text-[10px] text-[#64748B] truncate">Apply Leave</div>
           </div>
         </button>
 
@@ -454,54 +459,54 @@ export const StudentDashboard: React.FC<Props> = ({ currentTab, onNavigateTab })
           id="voice_ai"
           type="button"
           onClick={() => onNavigateTab('ai_campus_assistant' as any)}
-          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 hover:border-[#123D70] dark:hover:border-slate-700 shadow-2xs hover:shadow-xs transition text-left flex items-center gap-2.5 cursor-pointer group col-span-2 sm:col-span-1"
+          className="p-3 rounded-2xl bg-white border border-[#D7DEE8] hover:border-[#0f2942] shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all text-left flex items-center gap-2.5 cursor-pointer group col-span-2 sm:col-span-1"
         >
-          <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-100 dark:border-rose-900/40 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 group-hover:scale-105 transition-transform">
             <Mic className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#172B4D] dark:text-white truncate">Voice AI</div>
-            <div className="text-[10px] text-[#64748B] dark:text-slate-400 truncate">Campus Assist</div>
+            <div className="text-xs font-bold text-[#172B4D] truncate">Voice AI</div>
+            <div className="text-[10px] text-[#64748B] truncate">Campus Assist</div>
           </div>
         </button>
       </div>
 
       {/* 4. Side Navigation Guidance Banner */}
-      <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-[#D7DEE8] dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3 text-[#172B4D] dark:text-slate-300">
-          <div className="w-8 h-8 rounded-lg bg-[#123D70]/10 dark:bg-sky-400/10 flex items-center justify-center text-[#123D70] dark:text-sky-400 shrink-0 font-bold">
+      <Card className="p-4 bg-slate-50/80 border-[#D7DEE8] flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-3 text-[#172B4D]">
+          <div className="w-8 h-8 rounded-xl bg-[#0f2942]/10 flex items-center justify-center text-[#0f2942] shrink-0 font-bold">
             ☰
           </div>
           <p className="text-[11px] sm:text-xs">
             Looking for <strong>Syllabus, PYQs, Results, Doubt Box, Fee Receipts,</strong> or <strong>Hostel Outpass</strong>? Access all institutional modules from the <strong>Side Drawer Menu</strong>.
           </p>
         </div>
-      </div>
+      </Card>
 
       {/* 5. Institutional Announcements Notice */}
-      <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card className="p-4 sm:p-5 border-[#D7DEE8] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#123D70]/10 dark:bg-blue-950/60 text-[#123D70] dark:text-sky-400 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900/40">
+          <div className="w-10 h-10 rounded-xl bg-[#0f2942]/10 text-[#0f2942] flex items-center justify-center shrink-0 border border-blue-100">
             <Megaphone className="w-5 h-5" />
           </div>
           <div>
-            <h4 className="font-bold text-sm text-[#172B4D] dark:text-white">
-              Official Campus Notices & Bulletins
+            <h4 className="font-display font-bold text-sm text-[#0f2942]">
+              Official Campus Notices &amp; Bulletins
             </h4>
-            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Stay updated with academic circulars, HPTU notifications, and exam schedules.
             </p>
           </div>
         </div>
-        <button
+        <Button
           type="button"
           onClick={() => onNavigateTab('notices')}
-          className="px-4 py-2 rounded-lg bg-[#123D70] hover:bg-[#0B2545] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition active:scale-95 cursor-pointer shrink-0 self-start sm:self-auto"
+          className="shrink-0 self-start sm:self-auto"
         >
           <span>View Circulars</span>
           <span>→</span>
-        </button>
-      </div>
+        </Button>
+      </Card>
 
       {/* 6. Institutional Footer */}
       <div className="pt-4 text-center flex items-center justify-center gap-3 text-[11px] text-[#64748B] dark:text-slate-500 font-medium">

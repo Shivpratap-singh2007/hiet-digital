@@ -1,4 +1,6 @@
 import React from 'react';
+import { Skeleton as ShadSkeleton } from '../ui/skeleton';
+import { cn } from '../../lib/cn';
 
 interface SkeletonProps {
   className?: string;
@@ -27,25 +29,14 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     }
   };
 
-  const elements = Array.from({ length: count });
-
   if (count === 1) {
-    return (
-      <div 
-        className={`animate-pulse bg-slate-200/80 ${getVariantClasses()} ${className}`} 
-        aria-hidden="true"
-      />
-    );
+    return <ShadSkeleton className={cn(getVariantClasses(), className)} />;
   }
 
   return (
     <div className="space-y-2">
-      {elements.map((_, i) => (
-        <div 
-          key={i} 
-          className={`animate-pulse bg-slate-200/80 ${getVariantClasses()} ${className}`} 
-          aria-hidden="true"
-        />
+      {Array.from({ length: count }).map((_, i) => (
+        <ShadSkeleton key={i} className={cn(getVariantClasses(), className)} />
       ))}
     </div>
   );

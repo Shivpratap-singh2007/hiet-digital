@@ -1,27 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Search, 
-  X, 
-  CalendarCheck, 
-  Clock, 
-  BookOpen, 
-  FileText, 
-  GraduationCap, 
-  ShieldCheck, 
-  HelpCircle, 
-  AlertCircle, 
-  Layers, 
-  Calendar, 
-  Trophy, 
-  Settings, 
-  User, 
-  Building2, 
+import {
+  Search,
+  X,
+  CalendarCheck,
+  Clock,
+  BookOpen,
+  FileText,
+  GraduationCap,
+  ShieldCheck,
+  HelpCircle,
+  AlertCircle,
+  Layers,
+  Calendar,
+  Trophy,
+  Settings,
+  User,
+  Building2,
   Sparkles,
   ArrowRight
 } from 'lucide-react';
 import { NavTab } from './Sidebar';
 import { useAuth } from '../../context/AuthContext';
 import { isStudentHosteler } from '../../lib/utils';
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 interface Props {
   isOpen: boolean;
@@ -42,7 +45,6 @@ interface CommandItem {
 }
 
 const COMMAND_ITEMS: CommandItem[] = [
-  // Academics
   {
     id: 'cmd-timetable',
     tab: 'timetable',
@@ -106,8 +108,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: GraduationCap,
     keywords: ['result', 'results', 'cgpa', 'sgpa', 'grade', 'marksheet', 'transcript', 'marks', 'internals', 'calculator']
   },
-
-  // Campus Passes & Clearance
   {
     id: 'cmd-gatepass',
     tab: 'gate_pass',
@@ -135,8 +135,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: ShieldCheck,
     keywords: ['no dues', 'clearance', 'hall ticket', 'admit card', 'fees', 'library fine']
   },
-
-  // Student Services
   {
     id: 'cmd-leaves',
     tab: 'leaves',
@@ -173,8 +171,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: Layers,
     keywords: ['lost', 'found', 'wallet', 'id card', 'bottle', 'calculator', 'bag']
   },
-
-  // Institutional
   {
     id: 'cmd-calendar',
     tab: 'calendar',
@@ -202,8 +198,6 @@ const COMMAND_ITEMS: CommandItem[] = [
     icon: Trophy,
     keywords: ['achievement', 'trophy', 'winner', 'award', 'certificate', 'honor']
   },
-
-  // Preferences & Profile
   {
     id: 'cmd-profile',
     tab: 'profile',
@@ -247,7 +241,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
 
   const filteredCommands = COMMAND_ITEMS.filter(cmd => {
     if (cmd.roles && role && !cmd.roles.includes(role)) return false;
-    // Hide hostel outpass command for day scholars
     if (role === 'student' && cmd.tab === 'hostel_outpass' && !isHosteler) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
@@ -276,23 +269,17 @@ export const CommandPaletteModal: React.FC<Props> = ({
       if (filteredCommands[selectedIndex]) {
         handleSelect(filteredCommands[selectedIndex]);
       }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
-      onClick={onClose}
-    >
-      <div 
-        className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden flex flex-col max-h-[75vh]"
-        onClick={e => e.stopPropagation()}
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        hideCloseButton
+        className="max-w-xl p-0 overflow-hidden flex flex-col max-h-[75vh] gap-0"
       >
+        <DialogTitle className="sr-only">Command Palette Search</DialogTitle>
+
         {/* Search Header */}
         <div className="p-3.5 border-b border-slate-100 flex items-center gap-3 bg-slate-50/70">
           <Search className="w-5 h-5 text-slate-400 shrink-0 ml-1" />
@@ -312,7 +299,8 @@ export const CommandPaletteModal: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="p-1 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition"
+              className="p-1 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+              aria-label="Clear search"
             >
               <X className="w-4 h-4" />
             </button>
@@ -323,7 +311,7 @@ export const CommandPaletteModal: React.FC<Props> = ({
         </div>
 
         {/* Results List */}
-        <div className="overflow-y-auto p-2 space-y-1 divide-y divide-slate-100/60 max-h-[50vh]">
+        <div className="overflow-y-auto p-2 space-y-1 max-h-[50vh]">
           {filteredCommands.length > 0 ? (
             filteredCommands.map((item, idx) => {
               const Icon = item.icon;
@@ -335,8 +323,8 @@ export const CommandPaletteModal: React.FC<Props> = ({
                   onClick={() => handleSelect(item)}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   className={`w-full text-left p-2.5 rounded-xl transition flex items-center gap-3 cursor-pointer ${
-                    isSelected 
-                      ? 'bg-[#0f2942] text-white shadow-xs' 
+                    isSelected
+                      ? 'bg-[#0f2942] text-white shadow-xs'
                       : 'hover:bg-slate-50 text-slate-800'
                   }`}
                 >
@@ -350,17 +338,20 @@ export const CommandPaletteModal: React.FC<Props> = ({
                       <h4 className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-slate-900'}`}>
                         {item.title}
                       </h4>
-                      <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded ${
-                        isSelected ? 'bg-white/20 text-cyan-200' : 'bg-slate-100 text-slate-500'
-                      }`}>
+                      <Badge
+                        variant={isSelected ? 'default' : 'secondary'}
+                        className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 ${
+                          isSelected ? 'bg-white/20 text-sky-200 border-transparent' : ''
+                        }`}
+                      >
                         {item.category}
-                      </span>
+                      </Badge>
                     </div>
                     <p className={`text-[11px] truncate mt-0.5 ${isSelected ? 'text-slate-200' : 'text-slate-500'}`}>
                       {item.description}
                     </p>
                   </div>
-                  <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-cyan-300' : 'text-slate-300'}`} />
+                  <ArrowRight className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sky-300' : 'text-slate-300'}`} />
                 </button>
               );
             })
@@ -370,17 +361,19 @@ export const CommandPaletteModal: React.FC<Props> = ({
               <p className="text-xs font-bold text-slate-600">No matching campus features found</p>
               <p className="text-[11px] text-slate-400">Try searching for &quot;attendance&quot;, &quot;marks&quot;, &quot;leaves&quot;, or &quot;gate pass&quot;</p>
               {onOpenAiAssistant && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => {
                     onClose();
                     onOpenAiAssistant();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 text-xs font-bold hover:bg-amber-100 transition mt-2"
+                  className="bg-amber-50 text-amber-800 hover:bg-amber-100 border-amber-200 mt-2"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                   <span>Ask Campus AI Assistant instead</span>
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -394,7 +387,7 @@ export const CommandPaletteModal: React.FC<Props> = ({
           </div>
           <span className="font-semibold text-slate-500">HIET Command Palette</span>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

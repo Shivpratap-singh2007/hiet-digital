@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { Building, ShieldCheck, MapPin } from 'lucide-react';
+import { Card } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { cn } from '../../lib/cn';
 
 export interface CampusHeroSummaryItem {
   label: string;
@@ -32,8 +35,7 @@ export const CampusHero: React.FC<CampusHeroProps> = ({
   return (
     <div className="w-full space-y-4">
       {/* Visual Campus Hero Banner */}
-      <div className="relative w-full rounded-2xl overflow-hidden border border-[#D7DEE8] dark:border-slate-800 bg-[#0B2545] shadow-xs group">
-        {/* Main Campus Photograph */}
+      <div className="relative w-full rounded-2xl overflow-hidden border border-[#D7DEE8] bg-[#0B2545] shadow-sm group">
         {!imageError ? (
           <div className="relative w-full h-44 sm:h-52 md:h-60 overflow-hidden">
             <img
@@ -43,37 +45,33 @@ export const CampusHero: React.FC<CampusHeroProps> = ({
               className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.01]"
               loading="eager"
             />
-            {/* Subtle Gradient Overlay for Text Contrast & Institutional Depth */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0B2545]/90 via-[#0B2545]/40 to-transparent pointer-events-none" />
-            
-            {/* Verified Campus Tag */}
-            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md text-[11px] font-semibold text-[#123D70] dark:text-sky-300 border border-white/40 shadow-xs">
-              <MapPin className="w-3 h-3 text-[#123D70] dark:text-sky-400 shrink-0" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0B2545]/95 via-[#0B2545]/45 to-transparent pointer-events-none" />
+
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md text-[11px] font-semibold text-[#0f2942] border border-white/60 shadow-xs">
+              <MapPin className="w-3 h-3 text-[#0f2942] shrink-0" />
               <span>Vidyanagar, Shahpur • Kangra (H.P.)</span>
             </div>
 
-            {/* Overlaid Welcome Headline at base of image */}
-            <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-5 sm:right-5 text-white">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2 py-0.5 rounded-md bg-[#123D70]/80 backdrop-blur-xs text-[10px] font-bold uppercase tracking-wider text-sky-200 border border-sky-400/30">
+            <div className="absolute bottom-3 left-3 right-3 sm:bottom-5 sm:left-5 sm:right-5 text-white">
+              <div className="flex items-center gap-2 mb-1.5">
+                <Badge className="bg-white/15 backdrop-blur-xs text-[10px] font-bold uppercase tracking-wider text-sky-200 border border-sky-400/30">
                   {roleLabel}
-                </span>
+                </Badge>
                 {departmentOrBranch && (
                   <span className="text-[11px] text-slate-200 font-medium truncate hidden xs:inline">
                     • {departmentOrBranch}
                   </span>
                 )}
               </div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-xs">
+              <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight drop-shadow-xs">
                 Welcome back, {userName}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-200/90 font-medium mt-0.5 line-clamp-1 max-w-2xl drop-shadow-xs">
+              <p className="text-xs sm:text-sm text-slate-200/95 font-medium mt-0.5 line-clamp-1 max-w-2xl drop-shadow-xs">
                 {subtitle || 'Your campus, academics and college updates — all in one place.'}
               </p>
             </div>
           </div>
         ) : (
-          /* Fallback Institutional Banner if asset is unreachable */
           <div className="p-6 sm:p-8 bg-gradient-to-br from-[#0B2545] to-[#123D70] text-white">
             <div className="flex items-center gap-3 mb-2">
               <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
@@ -88,7 +86,7 @@ export const CampusHero: React.FC<CampusHeroProps> = ({
                 </div>
               </div>
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white mt-3">
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-white mt-3">
               Welcome back, {userName}
             </h1>
             <p className="text-xs sm:text-sm text-slate-200 mt-1">
@@ -98,66 +96,82 @@ export const CampusHero: React.FC<CampusHeroProps> = ({
         )}
       </div>
 
-      {/* Institutional ID & Status Bar (Minimal, uncluttered) */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#D7DEE8] dark:border-slate-800 text-xs">
-        <div className="flex items-center gap-2 text-[#172B4D] dark:text-slate-200">
-          <ShieldCheck className="w-4 h-4 text-[#123D70] dark:text-sky-400 shrink-0" />
+      {/* Institutional ID & Status Bar */}
+      <Card className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border-[#D7DEE8] text-xs">
+        <div className="flex items-center gap-2 text-[#172B4D]">
+          <ShieldCheck className="w-4 h-4 text-[#0f2942] shrink-0" />
           <span className="font-semibold">{roleLabel}:</span>
-          <span className="font-bold">{userName}</span>
+          <span className="font-bold text-[#0f2942]">{userName}</span>
           {idNumber && (
-            <span className="text-[#64748B] dark:text-slate-400 font-mono text-[11px] ml-1">
+            <span className="text-[#64748B] font-mono text-[11px] ml-1">
               ({idNumber})
             </span>
           )}
         </div>
-        <div className="text-[11px] text-[#64748B] dark:text-slate-400 font-medium">
-          Himachal Institute of Engineering & Technology
+        <div className="text-[11px] text-[#64748B] font-medium">
+          Himachal Institute of Engineering &amp; Technology
         </div>
-      </div>
+      </Card>
 
-      {/* Small Number of Essential Summary Items (Only when useful) */}
+      {/* Essential Summary Items */}
       {summaryItems.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-          {summaryItems.map((item, index) => {
+          {summaryItems.map((item, idx) => {
             const Icon = item.icon;
-            const isClickable = Boolean(item.onClick);
-            const isWarning = item.variant === 'warning';
-            const isSuccess = item.variant === 'success';
-
             return (
-              <div
-                key={index}
+              <Card
+                key={idx}
                 onClick={item.onClick}
-                role={isClickable ? 'button' : undefined}
-                tabIndex={isClickable ? 0 : undefined}
-                onKeyDown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') item.onClick?.(); } : undefined}
-                className={`p-3.5 rounded-xl border transition-all text-left ${
-                  isWarning
-                    ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 text-rose-900 dark:text-rose-200'
-                    : isSuccess
-                    ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-900 dark:text-emerald-200'
-                    : 'bg-white dark:bg-slate-900 border-[#D7DEE8] dark:border-slate-800 text-[#172B4D] dark:text-slate-100 hover:border-[#123D70] dark:hover:border-slate-700'
-                } ${isClickable ? 'cursor-pointer hover:shadow-2xs active:scale-[0.99]' : ''}`}
+                role={item.onClick ? 'button' : undefined}
+                tabIndex={item.onClick ? 0 : undefined}
+                onKeyDown={item.onClick ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    item.onClick?.();
+                  }
+                } : undefined}
+                className={cn(
+                  'p-3.5 text-left border-[#D7DEE8]',
+                  item.onClick && 'cursor-pointer hover:border-[#0f2942]/60 hover:shadow-md hover:-translate-y-0.5'
+                )}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 truncate">
+                  <span className="text-[11px] font-semibold text-[#64748B] truncate">
                     {item.label}
                   </span>
                   {Icon && (
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${
-                      isWarning ? 'text-rose-600' : isSuccess ? 'text-emerald-600' : 'text-[#123D70] dark:text-sky-400'
-                    }`} />
+                    <div
+                      className={cn(
+                        'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
+                        item.variant === 'warning'
+                          ? 'bg-rose-50 text-rose-600'
+                          : item.variant === 'success'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-[#F3F5F8] text-[#0f2942]'
+                      )}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </div>
                   )}
                 </div>
-                <div className="text-base sm:text-lg font-extrabold tracking-tight truncate">
+                <div
+                  className={cn(
+                    'font-display text-base sm:text-lg font-extrabold tracking-tight',
+                    item.variant === 'warning'
+                      ? 'text-rose-700'
+                      : item.variant === 'success'
+                      ? 'text-emerald-700'
+                      : 'text-[#0f2942]'
+                  )}
+                >
                   {item.value}
                 </div>
                 {item.subtext && (
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5 truncate">
+                  <div className="text-[10px] text-[#64748B] mt-0.5 truncate">
                     {item.subtext}
-                  </p>
+                  </div>
                 )}
-              </div>
+              </Card>
             );
           })}
         </div>

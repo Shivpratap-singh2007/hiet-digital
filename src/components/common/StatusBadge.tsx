@@ -1,4 +1,6 @@
 import React from 'react';
+import { Badge } from '../ui/badge';
+import { cn } from '../../lib/cn';
 
 export type StatusVariant = 
   | 'active' 
@@ -29,38 +31,36 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 }) => {
   const normalized = (variant || status.toLowerCase().replace(/\s+/g, '_')) as StatusVariant;
 
-  const styles: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-    active: { bg: 'bg-emerald-50 dark:bg-emerald-950/60', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
-    published: { bg: 'bg-emerald-50 dark:bg-emerald-950/60', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
-    resolved: { bg: 'bg-emerald-50 dark:bg-emerald-950/60', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
-    completed: { bg: 'bg-emerald-50 dark:bg-emerald-950/60', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800', dot: 'bg-emerald-500' },
+  const badgeConfig: Record<string, { variant: 'success' | 'warning' | 'info' | 'destructive' | 'secondary'; dot: string }> = {
+    active: { variant: 'success', dot: 'bg-emerald-500' },
+    published: { variant: 'success', dot: 'bg-emerald-500' },
+    resolved: { variant: 'success', dot: 'bg-emerald-500' },
+    completed: { variant: 'success', dot: 'bg-emerald-500' },
 
-    pending: { bg: 'bg-amber-50 dark:bg-amber-950/60', text: 'text-amber-700 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
-    under_review: { bg: 'bg-amber-50 dark:bg-amber-950/60', text: 'text-amber-700 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
-    warning: { bg: 'bg-amber-50 dark:bg-amber-950/60', text: 'text-amber-700 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800', dot: 'bg-amber-500' },
-    open: { bg: 'bg-blue-50 dark:bg-blue-950/60', text: 'text-blue-700 dark:text-blue-300', border: 'border-blue-200 dark:border-blue-800', dot: 'bg-blue-500' },
-    info: { bg: 'bg-blue-50 dark:bg-blue-950/60', text: 'text-blue-700 dark:text-blue-300', border: 'border-blue-200 dark:border-blue-800', dot: 'bg-blue-500' },
+    pending: { variant: 'warning', dot: 'bg-amber-500' },
+    under_review: { variant: 'warning', dot: 'bg-amber-500' },
+    warning: { variant: 'warning', dot: 'bg-amber-500' },
 
-    rejected: { bg: 'bg-rose-50 dark:bg-rose-950/60', text: 'text-rose-700 dark:text-rose-300', border: 'border-rose-200 dark:border-rose-800', dot: 'bg-rose-500' },
-    reported: { bg: 'bg-rose-50 dark:bg-rose-950/60', text: 'text-rose-700 dark:text-rose-300', border: 'border-rose-200 dark:border-rose-800', dot: 'bg-rose-500' },
-    disabled: { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', border: 'border-slate-200 dark:border-slate-700', dot: 'bg-slate-400' },
-    inactive: { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', border: 'border-slate-200 dark:border-slate-700', dot: 'bg-slate-400' },
-    draft: { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-600 dark:text-slate-400', border: 'border-slate-200 dark:border-slate-700', dot: 'bg-slate-400' }
+    open: { variant: 'info', dot: 'bg-[#0f2942]' },
+    info: { variant: 'info', dot: 'bg-[#0f2942]' },
+
+    rejected: { variant: 'destructive', dot: 'bg-rose-500' },
+    reported: { variant: 'destructive', dot: 'bg-rose-500' },
+
+    disabled: { variant: 'secondary', dot: 'bg-slate-400' },
+    inactive: { variant: 'secondary', dot: 'bg-slate-400' },
+    draft: { variant: 'secondary', dot: 'bg-slate-400' },
   };
 
-  const style = styles[normalized] || {
-    bg: 'bg-slate-50 dark:bg-slate-800',
-    text: 'text-slate-700 dark:text-slate-300',
-    border: 'border-slate-200 dark:border-slate-700',
-    dot: 'bg-slate-400'
-  };
+  const config = badgeConfig[normalized] || { variant: 'secondary' as const, dot: 'bg-slate-400' };
 
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border capitalize shrink-0 ${style.bg} ${style.text} ${style.border} ${className}`}
+    <Badge
+      variant={config.variant}
+      className={cn('capitalize', className)}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+      <span className={cn('w-1.5 h-1.5 rounded-full', config.dot)} />
       <span>{status}</span>
-    </span>
+    </Badge>
   );
 };

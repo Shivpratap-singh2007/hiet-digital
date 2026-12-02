@@ -26,6 +26,20 @@ import {
   Sparkles,
   School
 } from 'lucide-react';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '../../components/ui/table';
+import { Card } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Input } from '../../components/ui/input';
+import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../lib/appNavigation';
 import { 
@@ -275,39 +289,39 @@ export const DemoAccountsPage: React.FC = () => {
       <div className="max-w-7xl mx-auto space-y-6">
         
         {/* MANDATORY WARNING BANNER */}
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Alert variant="warning" className="border-2 border-amber-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-amber-200/70 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-200/70 flex items-center justify-center shrink-0">
               <ShieldAlert className="w-5 h-5 text-amber-800" />
             </div>
             <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-800">
-                Security Policy & Development Guardrail
-              </div>
-              <div className="text-sm font-semibold text-amber-950">
+              <AlertTitle className="text-xs uppercase tracking-wider text-amber-800">
+                Security Policy &amp; Development Guardrail
+              </AlertTitle>
+              <AlertDescription className="text-sm font-semibold text-amber-950 mt-0.5">
                 Development-only demo accounts. Never use these credentials in production.
-              </div>
+              </AlertDescription>
               <div className="text-xs text-amber-700 mt-0.5">
                 Enabled solely via <code className="bg-amber-100 px-1 py-0.5 rounded text-[11px] font-mono">DEMO_SEED_ENABLED=true</code> and restricted to local development environments.
               </div>
             </div>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5 animate-pulse" />
-              Dev Seed Active
-            </span>
+            <Badge variant="success" className="py-1 px-2.5 text-xs">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Dev Seed Active</span>
+            </Badge>
           </div>
-        </div>
+        </Alert>
 
         {/* Top Header Card */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <Card className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0f2942]/10 text-[#0f2942] mb-2">
+            <Badge variant="info" className="mb-2.5">
               <Sparkles className="w-3.5 h-3.5" />
               <span>HIET Digital Campus — Multi-Role Demo Directory</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            </Badge>
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0f2942] tracking-tight">
               Institutional Demo Credentials Switcher
             </h1>
             <p className="text-sm text-slate-500 mt-1 max-w-2xl">
@@ -315,145 +329,107 @@ export const DemoAccountsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => navigateTo('/login')}
-              className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer"
-            >
+            <Button type="button" variant="secondary" onClick={() => navigateTo('/login')}>
               <LogIn className="w-4 h-4" />
               <span>Standard Login</span>
-            </button>
-            <button
-              onClick={() => navigateTo('/')}
-              className="px-4 py-2 text-sm font-semibold text-white bg-[#0f2942] hover:bg-[#163a5d] rounded-lg transition-colors inline-flex items-center gap-2 cursor-pointer"
-            >
+            </Button>
+            <Button type="button" onClick={() => navigateTo('/')}>
               <span>Back to Portal</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
 
         {/* Status Message */}
         {statusMessage && (
-          <div className="bg-blue-50 border border-blue-200 text-blue-900 text-sm px-4 py-3 rounded-lg flex items-center justify-between shadow-sm">
-            <span>{statusMessage}</span>
-            <button onClick={() => setStatusMessage(null)} className="text-xs font-semibold underline text-blue-700">Dismiss</button>
-          </div>
+          <Alert variant="info" className="flex items-center justify-between">
+            <AlertDescription className="font-medium">{statusMessage}</AlertDescription>
+            <button type="button" onClick={() => setStatusMessage(null)} className="text-xs font-bold underline text-[#0f2942] cursor-pointer">
+              Dismiss
+            </button>
+          </Alert>
         )}
 
         {/* Universal Credentials Card & Search Bar */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-1 bg-slate-900 text-white p-5 rounded-xl shadow-sm flex flex-col justify-between gap-3">
+          <Card className="lg:col-span-1 bg-[#0f2942] border-[#183B56] text-white p-5 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
                   <Key className="w-5 h-5 text-amber-400" />
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400 font-medium">Common Demo Password</div>
+                  <div className="text-xs text-slate-300 font-medium">Common Demo Password</div>
                   <div className="text-lg font-mono font-bold tracking-wider text-amber-300">
                     {DEMO_COMMON_PASSWORD}
                   </div>
                 </div>
               </div>
-              <button
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => handleCopy(DEMO_COMMON_PASSWORD, 'global-pwd')}
-                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5"
+                className="bg-white/10 hover:bg-white/20 text-white border-white/15"
               >
                 {copiedKey === 'global-pwd' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedKey === 'global-pwd' ? 'Copied' : 'Copy'}</span>
-              </button>
+              </Button>
             </div>
-            <div className="text-xs text-slate-400 border-t border-white/10 pt-2.5">
+            <div className="text-xs text-slate-300 border-t border-white/15 pt-2.5">
               Valid across all 35 institutional demo personas. Supports login via Email or Identifier (Roll No / Employee Code).
             </div>
-          </div>
+          </Card>
 
-          <div className="lg:col-span-2 bg-white border border-slate-200 p-5 rounded-xl shadow-sm flex flex-col justify-between gap-3">
+          <Card className="lg:col-span-2 p-5 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-bold text-slate-800">Persona Lookup & Instant Filter</span>
-              <span className="text-xs text-slate-500 font-medium">{filteredAccounts.length} of {allAccounts.length} Accounts Displayed</span>
+              <span className="text-sm font-bold text-[#0f2942]">Persona Lookup &amp; Instant Filter</span>
+              <Badge variant="secondary">{filteredAccounts.length} of {allAccounts.length} Accounts</Badge>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-              <input
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+              <Input
                 type="text"
                 placeholder="Search by name, email, roll number (e.g. HIET-CSE-2026-001), role, or test case..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f2942]/30 focus:border-[#0f2942]"
+                className="pl-10 bg-slate-50"
               />
             </div>
-          </div>
+          </Card>
         </div>
 
         {/* Category Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
-          <button
-            onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 ${
-              selectedCategory === 'all'
-                ? 'bg-[#0f2942] text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>All Demo Accounts ({allAccounts.length})</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedCategory('faculty')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 ${
-              selectedCategory === 'faculty'
-                ? 'bg-[#0f2942] text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <Briefcase className="w-4 h-4 text-emerald-500" />
-            <span>Faculty + Administrative Roles ({facultyCount})</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedCategory('students-cse')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 ${
-              selectedCategory === 'students-cse'
-                ? 'bg-[#0f2942] text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <GraduationCap className="w-4 h-4 text-blue-500" />
-            <span>Students — CSE ({cseStudentsCount})</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedCategory('students-ece')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 ${
-              selectedCategory === 'students-ece'
-                ? 'bg-[#0f2942] text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <GraduationCap className="w-4 h-4 text-purple-500" />
-            <span>Students — ECE ({eceStudentsCount})</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedCategory('staff')}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-2 ${
-              selectedCategory === 'staff'
-                ? 'bg-[#0f2942] text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-amber-500" />
-            <span>Principal / Security / Other Staff ({staffCount})</span>
-          </button>
-        </div>
+        <Tabs value={selectedCategory} onValueChange={(v) => setSelectedCategory(v as DemoCategory)}>
+          <TabsList className="flex flex-wrap h-auto gap-1.5 bg-slate-100 p-1.5 w-full justify-start">
+            <TabsTrigger value="all" className="py-2 px-3">
+              <Users className="w-3.5 h-3.5" />
+              <span>All Demo Accounts ({allAccounts.length})</span>
+            </TabsTrigger>
+            <TabsTrigger value="faculty" className="py-2 px-3">
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Faculty + Administrative Roles ({facultyCount})</span>
+            </TabsTrigger>
+            <TabsTrigger value="students-cse" className="py-2 px-3">
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Students — CSE ({cseStudentsCount})</span>
+            </TabsTrigger>
+            <TabsTrigger value="students-ece" className="py-2 px-3">
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Students — ECE ({eceStudentsCount})</span>
+            </TabsTrigger>
+            <TabsTrigger value="staff" className="py-2 px-3">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Principal / Security / Staff ({staffCount})</span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {/* Master Accounts Table */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-          <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <Users className="w-4 h-4 text-slate-500" />
+        <Card className="overflow-hidden border-slate-200">
+          <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold text-[#0f2942] uppercase tracking-wider flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#0f2942]" />
               <span>
                 {selectedCategory === 'all' && `Complete Demo Persona Directory (${filteredAccounts.length})`}
                 {selectedCategory === 'faculty' && `Faculty & Administrative Leaders (${filteredAccounts.length})`}
@@ -463,52 +439,51 @@ export const DemoAccountsPage: React.FC = () => {
               </span>
             </h2>
             <div className="text-xs text-slate-500 font-mono">
-              Password for all accounts: <strong className="text-slate-800">{DEMO_COMMON_PASSWORD}</strong>
+              Password for all accounts: <strong className="text-[#0f2942]">{DEMO_COMMON_PASSWORD}</strong>
             </div>
           </div>
 
           <div className="hidden md:block overflow-x-auto w-full">
-            <table className="w-full text-left text-sm text-slate-600 min-w-[850px]">
-              <thead className="bg-slate-50 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-200 whitespace-nowrap">
-                <tr>
-                  <th className="px-5 py-3.5 min-w-[160px]">Persona & Name</th>
-                  <th className="px-5 py-3.5 min-w-[150px]">Login Email</th>
-                  <th className="px-5 py-3.5 min-w-[140px]">Employee Code / Roll No</th>
-                  <th className="px-5 py-3.5 min-w-[140px]">Roles & Department</th>
-                  <th className="px-5 py-3.5 min-w-[180px]">Scope / Academic Allocation</th>
-                  <th className="px-5 py-3.5 min-w-[120px]">Expected Dashboard</th>
-                  <th className="px-5 py-3.5 min-w-[110px] text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
+            <Table className="min-w-[850px]">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="min-w-[160px]">Persona &amp; Name</TableHead>
+                  <TableHead className="min-w-[150px]">Login Email</TableHead>
+                  <TableHead className="min-w-[140px]">Employee Code / Roll No</TableHead>
+                  <TableHead className="min-w-[140px]">Roles &amp; Department</TableHead>
+                  <TableHead className="min-w-[180px]">Scope / Academic Allocation</TableHead>
+                  <TableHead className="min-w-[120px]">Expected Dashboard</TableHead>
+                  <TableHead className="min-w-[110px] text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filteredAccounts.map((acc) => {
                   const Icon = acc.icon;
                   const isLoggingIn = loggingInEmail === acc.email;
 
                   return (
-                    <tr key={`${acc.email}-${acc.identifier}`} className="hover:bg-slate-50/70 transition-colors">
-                      {/* Name & Persona */}
-                      <td className="px-5 py-3.5">
+                    <TableRow key={`${acc.email}-${acc.identifier}`}>
+                      <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                             acc.category === 'faculty' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            acc.category === 'students-cse' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                            acc.category === 'students-cse' ? 'bg-blue-50 text-[#0f2942] border border-blue-200' :
                             acc.category === 'students-ece' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
                             'bg-amber-50 text-amber-700 border border-amber-200'
                           }`}>
                             <Icon className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
                               <span>{acc.name}</span>
                               {acc.roles.includes('hod') && (
-                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">HOD</span>
+                                <Badge variant="info" className="px-1.5 py-0.5 text-[10px]">HOD</Badge>
                               )}
                               {acc.roles.includes('class_incharge') && (
-                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800">In-Charge</span>
+                                <Badge variant="warning" className="px-1.5 py-0.5 text-[10px]">In-Charge</Badge>
                               )}
                               {acc.roles.includes('warden') && (
-                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-teal-100 text-teal-800">Warden</span>
+                                <Badge variant="success" className="px-1.5 py-0.5 text-[10px]">Warden</Badge>
                               )}
                             </div>
                             <div className="text-xs text-slate-400 mt-0.5">
@@ -516,64 +491,61 @@ export const DemoAccountsPage: React.FC = () => {
                             </div>
                           </div>
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Login Email */}
-                      <td className="px-5 py-3.5 font-mono text-xs text-slate-700">
+                      <TableCell className="font-mono text-xs text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <span>{acc.email}</span>
                           <button
+                            type="button"
                             onClick={() => handleCopy(acc.email, `email-${acc.email}`)}
                             title="Copy email"
-                            className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
+                            className="p-1 text-slate-400 hover:text-[#0f2942] rounded transition-colors cursor-pointer"
                           >
                             {copiedKey === `email-${acc.email}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                           </button>
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Identifier (Employee Code / Roll No) */}
-                      <td className="px-5 py-3.5 font-mono text-xs">
+                      <TableCell className="font-mono text-xs">
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-slate-900 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                             {acc.identifier}
                           </span>
                           <button
+                            type="button"
                             onClick={() => handleCopy(acc.identifier, `id-${acc.identifier}`)}
                             title="Copy identifier"
-                            className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
+                            className="p-1 text-slate-400 hover:text-[#0f2942] rounded transition-colors cursor-pointer"
                           >
                             {copiedKey === `id-${acc.identifier}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                           </button>
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Roles & Department */}
-                      <td className="px-5 py-3.5">
+                      <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {acc.roles.map((r) => (
-                            <span 
+                            <Badge
                               key={r}
-                              className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase ${
-                                r === 'hod' ? 'bg-indigo-100 text-indigo-700' :
-                                r === 'class_incharge' ? 'bg-amber-100 text-amber-800' :
-                                r === 'warden' ? 'bg-teal-100 text-teal-800' :
-                                r === 'faculty' ? 'bg-emerald-100 text-emerald-800' :
-                                r === 'student' ? 'bg-blue-100 text-blue-800' :
-                                'bg-slate-100 text-slate-700'
-                              }`}
+                              variant={
+                                r === 'hod' ? 'info' :
+                                r === 'class_incharge' ? 'warning' :
+                                r === 'warden' || r === 'faculty' ? 'success' :
+                                'secondary'
+                              }
+                              className="text-[10px] uppercase px-2 py-0"
                             >
                               {r}
-                            </span>
+                            </Badge>
                           ))}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-1 font-medium">
                           {acc.department}
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Scope / Academic Allocation */}
-                      <td className="px-5 py-3.5 text-xs text-slate-600 max-w-xs">
+                      <TableCell className="text-xs text-slate-600 max-w-xs">
                         {acc.attendanceCgpa && (
                           <div className="font-medium text-slate-800 mb-0.5">
                             {acc.attendanceCgpa}
@@ -588,45 +560,46 @@ export const DemoAccountsPage: React.FC = () => {
                         <div className="text-slate-500 text-[11px] mt-0.5 line-clamp-2">
                           {acc.highlights}
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Expected Workspace */}
-                      <td className="px-5 py-3.5 text-xs font-medium text-slate-700">
-                        <div className="flex items-center gap-1.5 text-[#0f2942]">
-                          <span>{acc.expectedWorkspace}</span>
+                      <TableCell className="text-xs font-medium text-slate-700">
+                        <div className="text-[#0f2942] font-semibold">
+                          {acc.expectedWorkspace}
                         </div>
                         <div className="text-[11px] font-mono text-slate-400 mt-0.5">
                           {acc.initialRoute}
                         </div>
-                      </td>
+                      </TableCell>
 
-                      {/* Quick Action Buttons */}
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <TableCell className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
-                          <button
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
                             onClick={() => handleCopyCredentials(acc)}
                             title="Copy Email & Password"
-                            className="p-1.5 text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
                           >
                             {copiedKey === `creds-${acc.email}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                             <span className="hidden sm:inline">{copiedKey === `creds-${acc.email}` ? 'Copied' : 'Copy'}</span>
-                          </button>
+                          </Button>
 
-                          <button
+                          <Button
+                            type="button"
+                            size="sm"
                             onClick={() => handleQuickLogin(acc)}
                             disabled={loggingInEmail !== null}
-                            className="px-3 py-1.5 bg-[#0f2942] hover:bg-[#163a5d] text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 shadow-sm"
                           >
                             <LogIn className="w-3.5 h-3.5" />
                             <span>{isLoggingIn ? 'Logging In...' : 'Quick Login'}</span>
-                          </button>
+                          </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
 
           {/* Mobile Persona Cards */}
@@ -636,12 +609,12 @@ export const DemoAccountsPage: React.FC = () => {
               const isLoggingIn = loggingInEmail === acc.email;
 
               return (
-                <div key={`${acc.email}-${acc.identifier}`} className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-3">
+                <Card key={`${acc.email}-${acc.identifier}`} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         acc.category === 'faculty' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                        acc.category === 'students-cse' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                        acc.category === 'students-cse' ? 'bg-blue-50 text-[#0f2942] border border-blue-200' :
                         acc.category === 'students-ece' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
                         'bg-amber-50 text-amber-700 border border-amber-200'
                       }`}>
@@ -652,19 +625,16 @@ export const DemoAccountsPage: React.FC = () => {
                         <p className="text-xs text-slate-500">{acc.department} {acc.semesterSection ? `• ${acc.semesterSection}` : ''}</p>
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 shrink-0">
+                    <Badge variant="secondary" className="text-[10px]">
                       {acc.expectedWorkspace}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div className="flex flex-wrap gap-1">
                     {acc.roles.map((r) => (
-                      <span 
-                        key={r}
-                        className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-slate-100 text-slate-700"
-                      >
+                      <Badge key={r} variant="secondary" className="text-[10px] uppercase">
                         {r}
-                      </span>
+                      </Badge>
                     ))}
                     <span className="text-[10px] text-slate-500 self-center ml-1">
                       {acc.department}
@@ -677,8 +647,9 @@ export const DemoAccountsPage: React.FC = () => {
                       <div className="flex items-center gap-1">
                         <span className="text-slate-800 text-[11px] truncate max-w-[200px]">{acc.email}</span>
                         <button
+                          type="button"
                           onClick={() => handleCopy(acc.email, `email-${acc.email}`)}
-                          className="p-1 text-slate-400 hover:text-slate-700"
+                          className="p-1 text-slate-400 hover:text-[#0f2942] cursor-pointer"
                         >
                           {copiedKey === `email-${acc.email}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                         </button>
@@ -689,8 +660,9 @@ export const DemoAccountsPage: React.FC = () => {
                       <div className="flex items-center gap-1">
                         <span className="text-slate-800 text-[11px]">{acc.identifier}</span>
                         <button
+                          type="button"
                           onClick={() => handleCopy(acc.identifier, `id-${acc.identifier}`)}
-                          className="p-1 text-slate-400 hover:text-slate-700"
+                          className="p-1 text-slate-400 hover:text-[#0f2942] cursor-pointer"
                         >
                           {copiedKey === `id-${acc.identifier}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
                         </button>
@@ -705,27 +677,32 @@ export const DemoAccountsPage: React.FC = () => {
                   )}
 
                   <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-                    <button
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
                       onClick={() => handleCopyCredentials(acc)}
-                      className="px-3 py-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 shrink-0"
+                      className="shrink-0"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>{copiedKey === `creds-${acc.email}` ? 'Copied' : 'Copy'}</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
                       onClick={() => handleQuickLogin(acc)}
                       disabled={loggingInEmail !== null}
-                      className="flex-1 py-2 bg-[#0f2942] hover:bg-[#163a5d] text-white text-xs font-semibold rounded-lg transition flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-sm"
+                      className="flex-1"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{isLoggingIn ? 'Logging In...' : 'Quick Login'}</span>
-                    </button>
+                    </Button>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
-        </div>
+        </Card>
 
       </div>
     </div>

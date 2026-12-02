@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { cn } from '../../lib/cn';
 
 export interface PasswordInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -12,9 +15,9 @@ export interface PasswordInputProps extends React.InputHTMLAttributes<HTMLInputE
 
 export function PasswordRules({ className }: { className?: string }) {
   return (
-    <div className={`text-[11px] text-slate-500 space-y-0.5 mt-1.5 ${className ?? ''}`}>
-      <p className="font-semibold text-slate-600 dark:text-slate-400">Password must contain:</p>
-      <ul className="list-disc list-inside space-y-0.5 pl-1 text-[10px] text-slate-500 dark:text-slate-400">
+    <div className={cn('text-[11px] text-slate-500 space-y-0.5 mt-1.5', className)}>
+      <p className="font-semibold text-slate-600">Password must contain:</p>
+      <ul className="list-disc list-inside space-y-0.5 pl-1 text-[10px] text-slate-500">
         <li>At least 8 characters</li>
         <li>One uppercase letter</li>
         <li>One lowercase letter</li>
@@ -40,32 +43,24 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
 }) => {
   const [showPassword, setShowPassword] = useState(false);
 
-  // Default institutional styling matching HIET Digital Campus design
-  const defaultClass = "w-full pl-3.5 pr-12 py-2.5 rounded-xl border border-slate-300 dark:border-[#3a3a3a] bg-white dark:bg-[#181818] text-slate-900 dark:text-[#f5f5f5] text-xs focus:border-[#0f2942] dark:focus:border-[#d4d4d4] focus:ring-1 focus:ring-[#0f2942] dark:focus:ring-[#d4d4d4] focus:outline-hidden placeholder:text-slate-400 dark:placeholder:text-[#858585] transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:disabled:bg-[#151515]";
-
-  // Ensure right padding of pr-12 is preserved so text never overlaps eye toggle button
-  const finalInputClass = className
-    ? `${className} pr-12`
-    : defaultClass;
-
   return (
-    <div className={`space-y-1 ${containerClassName}`}>
+    <div className={cn('space-y-1.5', containerClassName)}>
       {label && (
-        <label
+        <Label
           htmlFor={id}
-          className={labelClassName || "block text-xs font-bold text-slate-700 dark:text-[#d4d4d4] mb-1.5"}
+          className={labelClassName}
         >
           {label}
-        </label>
+        </Label>
       )}
 
       <div className="relative">
-        <input
+        <Input
           id={id}
           type={showPassword ? 'text' : 'password'}
           autoComplete={autoComplete ?? 'current-password'}
           disabled={disabled}
-          className={finalInputClass}
+          className={cn('pr-11', className)}
           {...props}
         />
 
@@ -74,9 +69,9 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
           onClick={() => setShowPassword(prev => !prev)}
           disabled={disabled}
           tabIndex={0}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:text-[#858585] dark:hover:text-[#f5f5f5] hover:bg-slate-100 dark:hover:bg-[#282828] transition-colors focus:outline-hidden focus:ring-1 focus:ring-slate-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          aria-label={showPassword ? "Hide password" : "Show password"}
-          title={showPassword ? "Hide password" : "Show password"}
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-[#0f2942] hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-[#0f2942]/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          aria-label={showPassword ? 'Hide password' : 'Show password'}
+          title={showPassword ? 'Hide password' : 'Show password'}
         >
           {showPassword ? (
             <EyeOff className="w-4 h-4" />
@@ -87,16 +82,14 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
       </div>
 
       {error && (
-        <p className="text-xs text-red-600 dark:text-red-400 mt-1 font-medium">{error}</p>
+        <p className="text-xs text-rose-600 mt-1 font-medium">{error}</p>
       )}
 
       {helperText && !error && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{helperText}</p>
+        <p className="text-[11px] text-slate-500 mt-1">{helperText}</p>
       )}
 
       {showRules && <PasswordRules />}
     </div>
   );
 };
-
-export default PasswordInput;

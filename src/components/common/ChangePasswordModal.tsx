@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { KeyRound, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordInput, PasswordRules } from '../auth/PasswordInput';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
+import { Button } from '../ui/button';
+import { Alert, AlertDescription } from '../ui/alert';
 
 export const ChangePasswordModal: React.FC = () => {
   const { changePassword, user, role } = useAuth();
@@ -37,32 +40,35 @@ export const ChangePasswordModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8">
-        <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
-          <KeyRound className="w-6 h-6" />
-        </div>
-
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-          Mandatory Password Change
-        </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Welcome to HIET Portal, <span className="font-semibold text-slate-800 dark:text-slate-200">{user?.name}</span>! For your security on first login, please set a new private password.
-        </p>
+    <Dialog open={true}>
+      <DialogContent
+        hideCloseButton
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onPointerDownOutside={(e) => e.preventDefault()}
+        className="max-w-md p-6 sm:p-8"
+      >
+        <DialogHeader>
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mb-3 shadow-2xs">
+            <KeyRound className="w-6 h-6" />
+          </div>
+          <DialogTitle className="text-xl">Mandatory Password Change</DialogTitle>
+          <DialogDescription className="text-xs sm:text-sm">
+            Welcome to HIET Portal,{' '}
+            <span className="font-bold text-[#0f2942]">{user?.name}</span>! For your security on first login, please set a new private password.
+          </DialogDescription>
+        </DialogHeader>
 
         {error && (
-          <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive">
+            <ShieldAlert className="w-4 h-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <PasswordInput
             id="new-password"
             label="New Password"
-            labelClassName="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1"
-            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-hiet-600"
             value={newPassword}
             onChange={e => setNewPassword(e.target.value)}
             placeholder="Minimum 6 characters"
@@ -73,8 +79,6 @@ export const ChangePasswordModal: React.FC = () => {
           <PasswordInput
             id="confirm-password"
             label="Confirm New Password"
-            labelClassName="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1"
-            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-hiet-600"
             value={confirmPassword}
             onChange={e => setConfirmPassword(e.target.value)}
             placeholder="Re-enter password"
@@ -84,20 +88,21 @@ export const ChangePasswordModal: React.FC = () => {
 
           <PasswordRules />
 
-          <button
+          <Button
             type="submit"
             disabled={loading}
-            className="w-full mt-2 py-3 px-4 bg-hiet-700 hover:bg-hiet-800 text-white font-medium rounded-lg shadow transition-colors flex items-center justify-center gap-2"
+            size="lg"
+            className="w-full"
           >
             {loading ? 'Updating...' : (
               <>
                 <CheckCircle2 className="w-4 h-4" />
-                Update Password & Continue
+                <span>Update Password &amp; Continue</span>
               </>
             )}
-          </button>
+          </Button>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

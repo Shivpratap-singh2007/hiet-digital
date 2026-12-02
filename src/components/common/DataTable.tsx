@@ -1,4 +1,7 @@
 import React from 'react';
+import { Card } from '../ui/card';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
+import { cn } from '../../lib/cn';
 
 export interface Column<T> {
   key: string;
@@ -30,10 +33,10 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (loading) {
     return (
-      <div className="bg-white dark:bg-[#141414] border border-slate-200 dark:border-[#303030] rounded-2xl p-8 text-center text-xs text-slate-500 dark:text-[#a3a3a3] shadow-2xs">
-        <div className="inline-block w-6 h-6 border-2 border-slate-200 dark:border-[#303030] border-t-[#0f2942] dark:border-t-white rounded-full animate-spin mb-2" />
-        <p>Loading records...</p>
-      </div>
+      <Card className="p-8 text-center text-xs text-slate-500">
+        <div className="inline-block w-6 h-6 border-2 border-slate-200 border-t-[#0f2942] rounded-full animate-spin mb-2" />
+        <p className="font-medium">Loading records...</p>
+      </Card>
     );
   }
 
@@ -42,43 +45,39 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={`space-y-3 w-full max-w-full overflow-hidden ${className}`}>
+    <div className={cn('space-y-3 w-full max-w-full overflow-hidden', className)}>
       {/* Desktop Table View */}
-      <div className="hidden md:block bg-white dark:bg-[#141414] border border-slate-200 dark:border-[#303030] rounded-2xl overflow-hidden shadow-2xs w-full">
-        <div className="overflow-x-auto w-full">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 dark:bg-[#1a1a1a] border-b border-slate-200 dark:border-[#303030] text-slate-600 dark:text-[#a3a3a3] font-bold uppercase tracking-wider">
-                {columns.map(col => (
-                  <th key={col.key} className={`py-3 px-4 whitespace-nowrap ${col.className || ''}`}>
-                    {col.header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#303030] text-slate-700 dark:text-[#ededed]">
-              {data.map(item => {
-                const rowKey = keyExtractor(item);
-                return (
-                  <tr
-                    key={rowKey}
-                    onClick={() => onRowClick && onRowClick(item)}
-                    className={`transition-colors ${
-                      onRowClick ? 'cursor-pointer hover:bg-slate-50/80 dark:hover:bg-[#202020]' : 'hover:bg-slate-50/40 dark:hover:bg-[#202020]'
-                    }`}
-                  >
-                    {columns.map(col => (
-                      <td key={col.key} className={`py-3.5 px-4 ${col.className || ''}`}>
-                        {col.render ? col.render(item) : (item as any)[col.key]}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Card className="hidden md:block overflow-hidden w-full border-slate-200">
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              {columns.map(col => (
+                <TableHead key={col.key} className={col.className}>
+                  {col.header}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.map(item => {
+              const rowKey = keyExtractor(item);
+              return (
+                <TableRow
+                  key={rowKey}
+                  onClick={() => onRowClick && onRowClick(item)}
+                  className={cn(onRowClick && 'cursor-pointer')}
+                >
+                  {columns.map(col => (
+                    <TableCell key={col.key} className={col.className}>
+                      {col.render ? col.render(item) : String((item as Record<string, unknown>)[col.key] ?? '')}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </Card>
 
       {/* Mobile Card / Stacked View */}
       <div className="block md:hidden space-y-2.5 w-full">
@@ -93,22 +92,22 @@ export function DataTable<T>({
           }
 
           return (
-            <div
+            <Card
               key={cardKey}
               onClick={() => onRowClick && onRowClick(item)}
-              className="bg-white dark:bg-[#141414] border border-slate-200 dark:border-[#303030] rounded-2xl p-4 shadow-2xs space-y-2 text-xs w-full"
+              className={cn('p-4 space-y-2 text-xs w-full', onRowClick && 'cursor-pointer hover:border-[#0f2942]/40')}
             >
               {columns.map(col => (
-                <div key={col.key} className="flex items-start justify-between gap-3 border-b border-slate-50 dark:border-[#242424] pb-1.5 last:border-b-0 last:pb-0">
-                  <span className="font-semibold text-slate-500 dark:text-[#a3a3a3] text-[11px] uppercase tracking-wider shrink-0 mt-0.5">
+                <div key={col.key} className="flex items-start justify-between gap-3 border-b border-slate-100 pb-1.5 last:border-b-0 last:pb-0">
+                  <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider shrink-0 mt-0.5">
                     {col.header}
                   </span>
-                  <div className="text-right text-slate-900 dark:text-[#ededed] font-medium min-w-0 break-words flex-1">
-                    {col.render ? col.render(item) : (item as any)[col.key]}
+                  <div className="text-right text-slate-900 font-medium min-w-0 break-words flex-1">
+                    {col.render ? col.render(item) : String((item as Record<string, unknown>)[col.key] ?? '')}
                   </div>
                 </div>
               ))}
-            </div>
+            </Card>
           );
         })}
       </div>
