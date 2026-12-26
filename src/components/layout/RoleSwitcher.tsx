@@ -121,7 +121,7 @@ export const RoleSwitcher: React.FC<RoleSwitcherProps> = ({
                 <span
                   className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
                     isSelected
-                      ? 'bg-white text-[#0A192F] border-white'
+                      ? 'keep-light bg-white text-[#0A192F] border-white'
                       : 'border-slate-300 bg-white'
                   }`}
                 >

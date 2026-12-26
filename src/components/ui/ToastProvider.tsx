@@ -74,7 +74,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     t.action?.onClick();
                     removeToast(t.id);
                   }}
-                  className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#0A192F] text-[10px] font-extrabold hover:bg-slate-100 active:scale-95 transition-all"
+                  className="keep-light mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white text-[#0A192F] text-[10px] font-extrabold hover:bg-slate-100 active:scale-95 transition-all"
                 >
                   <RotateCcw className="w-3 h-3" />
                   {t.action.label}

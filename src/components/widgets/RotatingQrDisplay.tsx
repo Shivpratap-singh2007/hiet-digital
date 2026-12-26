@@ -128,7 +128,7 @@ export const RotatingQrDisplay: React.FC<RotatingQrDisplayProps> = ({
 
       {/* High-contrast Pure White QR Focus Frame */}
       <div className="my-6 flex flex-col items-center justify-center">
-        <div className="bg-white p-4 rounded-2xl border-4 border-white shadow-2xl">
+        <div className="keep-light bg-white p-4 rounded-2xl border-4 border-white shadow-2xl">
           {qrImageUrl ? (
             <img
               src={qrImageUrl}

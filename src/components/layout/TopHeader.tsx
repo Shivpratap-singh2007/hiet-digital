@@ -80,7 +80,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
             </>
           ) : (
             <>
-              <div className="w-8 h-8 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0 shadow-sm">
+              <div className="keep-light w-8 h-8 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0 shadow-sm">
                 <GraduationCap className="w-4 h-4" />
               </div>
               <div className="min-w-0">

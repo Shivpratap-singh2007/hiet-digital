@@ -50,7 +50,7 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
     >
       <div className="h-[56px] px-4 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-white text-[#0A192F] font-extrabold text-xs flex items-center justify-center shrink-0 tracking-tighter shadow-sm lg:hidden">
+          <div className="keep-light w-8 h-8 rounded-lg bg-white text-[#0A192F] font-extrabold text-xs flex items-center justify-center shrink-0 tracking-tighter shadow-sm lg:hidden">
             H
           </div>
           <div className="min-w-0 leading-tight lg:hidden">

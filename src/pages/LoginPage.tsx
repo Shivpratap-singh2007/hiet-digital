@@ -147,7 +147,7 @@ export const LoginPage: React.FC = () => {
         <div className="relative z-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white text-[#0A192F] flex items-center justify-center font-black text-base shadow-md shrink-0">
+              <div className="keep-light w-11 h-11 rounded-2xl bg-white text-[#0A192F] flex items-center justify-center font-black text-base shadow-md shrink-0">
                 H
               </div>
               <div>
@@ -208,7 +208,7 @@ export const LoginPage: React.FC = () => {
               size="sm"
               variant="outline"
               onClick={installApp}
-              className="bg-white text-[#0A192F] hover:bg-slate-100 border-white"
+              className="keep-light bg-white text-[#0A192F] hover:bg-slate-100 border-white"
             >
               <Download className="w-3.5 h-3.5" /> Install Mobile App
             </Button>

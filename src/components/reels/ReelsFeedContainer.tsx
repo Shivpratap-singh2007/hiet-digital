@@ -249,7 +249,7 @@ export const ReelsFeedContainer: React.FC<ReelsFeedContainerProps> = ({ deckKey,
           )}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-white text-[#0A192F] font-extrabold text-sm flex items-center justify-center shrink-0">
+            <div className="keep-light w-8 h-8 rounded-xl bg-white text-[#0A192F] font-extrabold text-sm flex items-center justify-center shrink-0">
               H
             </div>
             {!sidebarCollapsed && (

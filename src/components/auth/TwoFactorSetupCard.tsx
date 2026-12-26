@@ -159,7 +159,7 @@ export const TwoFactorSetupCard: React.FC = () => {
         <form onSubmit={handleVerify} className="space-y-3">
           <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             {qrDataUrl && (
-              <img src={qrDataUrl} alt="2FA TOTP QR code" className="w-36 h-36 rounded-xl bg-white p-1.5 border border-[#E2E8F0]" />
+              <img src={qrDataUrl} alt="2FA TOTP QR code" className="keep-light w-36 h-36 rounded-xl bg-white p-1.5 border border-[#E2E8F0]" />
             )}
             <div className="space-y-2 text-xs">
               <p className="font-bold text-[#090D16]">1. Scan this QR in your Authenticator App</p>

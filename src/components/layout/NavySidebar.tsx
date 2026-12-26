@@ -48,7 +48,7 @@ export const NavySidebar: React.FC<NavySidebarProps> = ({ collapsed, onToggleCol
       {/* Institutional Brand */}
       <div className="h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0 shadow-sm">
+          <div className="keep-light w-9 h-9 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0 shadow-sm">
             <GraduationCap className="w-5 h-5" />
           </div>
           {!collapsed && (

@@ -85,7 +85,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ role, isOpen, on
       <div className="w-full max-w-md rounded-2xl bg-white border border-[#E2E8F0] shadow-2xl overflow-hidden">
         <div className="bg-[#0A192F] text-white px-5 py-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0">
+            <div className="keep-light w-8 h-8 rounded-xl bg-white text-[#0A192F] flex items-center justify-center shrink-0">
               <Compass className="w-4 h-4" />
             </div>
             <div>

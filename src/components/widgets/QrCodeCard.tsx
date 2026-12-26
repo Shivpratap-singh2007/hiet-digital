@@ -39,7 +39,7 @@ export const QrCodeCard: React.FC<QrCodeCardProps> = ({
   return (
     <div
       className={cn(
-        'inline-flex flex-col items-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl p-2.5 shadow-sm',
+        'keep-light inline-flex flex-col items-center gap-1.5 bg-white border border-[#E2E8F0] rounded-xl p-2.5 shadow-sm',
         className
       )}
     >

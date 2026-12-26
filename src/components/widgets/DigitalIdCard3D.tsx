@@ -138,7 +138,7 @@ export const DigitalIdCard3D: React.FC<DigitalIdCard3DProps> = ({ account }) => 
                 <div className="flex flex-wrap items-center gap-1.5 mt-2">
                   {student ? (
                     <>
-                      <span className="px-2 py-0.5 rounded-md bg-white text-[#0A192F] text-[10px] font-extrabold">
+                      <span className="keep-light px-2 py-0.5 rounded-md bg-white text-[#0A192F] text-[10px] font-extrabold">
                         {student.branchCode} • Sem {student.semester} {student.section}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-white/15 text-white text-[10px] font-bold border border-white/20">
@@ -148,7 +148,7 @@ export const DigitalIdCard3D: React.FC<DigitalIdCard3DProps> = ({ account }) => 
                       </span>
                     </>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-md bg-white text-[#0A192F] text-[10px] font-extrabold">
+                    <span className="keep-light px-2 py-0.5 rounded-md bg-white text-[#0A192F] text-[10px] font-extrabold">
                       Institutional Staff Credential
                     </span>
                   )}
@@ -180,7 +180,7 @@ export const DigitalIdCard3D: React.FC<DigitalIdCard3DProps> = ({ account }) => 
             </div>
 
             <div className="flex items-center gap-3 sm:gap-4 my-auto py-2">
-              <div className="p-2 bg-white rounded-xl shrink-0 border-2 border-white">
+              <div className="keep-light p-2 bg-white rounded-xl shrink-0 border-2 border-white">
                 {qrDataUrl ? (
                   <img
                     src={qrDataUrl}
