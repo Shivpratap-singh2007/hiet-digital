@@ -1,5 +1,5 @@
 /* -------------------------------------------------------------------------- */
-/* Resilience, Observability, Structured Logging & Security Primitives        */
+/* Minimal Runtime Helpers: Logging, Timeout, Retry, Dedup, Breaker, Idemp.   */
 /* -------------------------------------------------------------------------- */
 
 export type LogLevel = 'info' | 'warn' | 'error';
@@ -38,14 +38,13 @@ export const logger = {
       meta: sanitizeMeta(meta),
     };
     recentLogs.unshift(entry);
-    if (recentLogs.length > 200) recentLogs.pop();
+    if (recentLogs.length > 100) recentLogs.pop();
 
-    // Production structured JSON log format (ready for Datadog/Grafana/Loki/CloudWatch)
     if (typeof console !== 'undefined' && import.meta.env?.MODE !== 'test') {
-      const serialized = JSON.stringify(entry);
-      if (level === 'error') console.error(serialized);
-      else if (level === 'warn') console.warn(serialized);
-      else console.info(serialized);
+      const line = JSON.stringify(entry);
+      if (level === 'error') console.error(line);
+      else if (level === 'warn') console.warn(line);
+      else console.info(line);
     }
     return entry;
   },
@@ -58,9 +57,6 @@ export const logger = {
   getRecent: (): StructuredLogEntry[] => [...recentLogs],
 };
 
-/* -------------------------------------------------------------------------- */
-/* OpenTelemetry-compatible W3C Trace Context + p95 Latency Tracker           */
-/* -------------------------------------------------------------------------- */
 function randomHex(bytes: number): string {
   const arr = new Uint8Array(bytes);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -77,59 +73,6 @@ export function createTraceparent(): { traceId: string; spanId: string; header: 
   return { traceId, spanId, header: `00-${traceId}-${spanId}-01` };
 }
 
-const latencySamplesMs: number[] = [];
-
-export function recordLatencyMs(durationMs: number): void {
-  if (!Number.isFinite(durationMs) || durationMs < 0) return;
-  latencySamplesMs.push(durationMs);
-  if (latencySamplesMs.length > 500) latencySamplesMs.shift();
-}
-
-export function getLatencyPercentiles(samples: number[] = latencySamplesMs) {
-  if (samples.length === 0) {
-    return { p50: 0, p95: 0, p99: 0, count: 0 };
-  }
-  const sorted = [...samples].sort((a, b) => a - b);
-  const pick = (pct: number) => {
-    const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((pct / 100) * sorted.length) - 1));
-    return Math.round(sorted[idx] * 10) / 10;
-  };
-  return {
-    p50: pick(50),
-    p95: pick(95),
-    p99: pick(99),
-    count: sorted.length,
-  };
-}
-
-export async function traceRequest<T>(
-  operationName: string,
-  fn: (traceHeader: string) => Promise<T>,
-  timeoutMs: number = 8000
-): Promise<T> {
-  const trace = createTraceparent();
-  const started = performance.now();
-  try {
-    const result = await withTimeout(fn(trace.header), timeoutMs, operationName);
-    const ms = Math.round((performance.now() - started) * 10) / 10;
-    recordLatencyMs(ms);
-    logger.info('request.ok', { operationName, durationMs: ms }, trace.traceId);
-    return result;
-  } catch (err) {
-    const ms = Math.round((performance.now() - started) * 10) / 10;
-    recordLatencyMs(ms);
-    logger.error(
-      'request.failed',
-      { operationName, durationMs: ms, message: err instanceof Error ? err.message : String(err) },
-      trace.traceId
-    );
-    throw err;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* API Timeout Helper (prevents hung UI or server sockets)                    */
-/* -------------------------------------------------------------------------- */
 export class TimeoutError extends Error {
   constructor(operation: string, timeoutMs: number) {
     super(`Request "${operation}" timed out after ${timeoutMs}ms.`);
@@ -143,9 +86,7 @@ export function withTimeout<T>(
   operation: string = 'api_call'
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new TimeoutError(operation, timeoutMs));
-    }, timeoutMs);
+    const timer = setTimeout(() => reject(new TimeoutError(operation, timeoutMs)), timeoutMs);
     promise.then(
       (val) => {
         clearTimeout(timer);
@@ -159,9 +100,24 @@ export function withTimeout<T>(
   });
 }
 
-/* -------------------------------------------------------------------------- */
-/* Circuit Breaker (CLOSED -> OPEN -> HALF_OPEN)                              */
-/* -------------------------------------------------------------------------- */
+export async function traceRequest<T>(
+  operationName: string,
+  fn: (traceHeader: string) => Promise<T>,
+  timeoutMs: number = 8000
+): Promise<T> {
+  const trace = createTraceparent();
+  try {
+    return await withTimeout(fn(trace.header), timeoutMs, operationName);
+  } catch (err) {
+    logger.error(
+      'request.failed',
+      { operationName, message: err instanceof Error ? err.message : String(err) },
+      trace.traceId
+    );
+    throw err;
+  }
+}
+
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
 export class CircuitBreaker {
@@ -186,9 +142,8 @@ export class CircuitBreaker {
     const current = this.getState();
     if (current === 'OPEN') {
       if (fallback) return fallback();
-      throw new Error('Circuit breaker is OPEN — upstream service temporarily bypassed.');
+      throw new Error('Upstream service temporarily unavailable. Please retry shortly.');
     }
-
     try {
       const value = await fn();
       this.failures = 0;
@@ -206,9 +161,6 @@ export class CircuitBreaker {
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Idempotency Key Guard (prevents double payments / duplicate orders)        */
-/* -------------------------------------------------------------------------- */
 export function createIdempotencyKey(scope: string): string {
   const id =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -230,54 +182,8 @@ export class IdempotencyStore {
     this.cache.set(key, { value: result, expiresAtMs: now + ttlMs });
     return { deduplicated: false, result };
   }
-
-  clearExpired(): void {
-    const now = Date.now();
-    for (const [k, v] of this.cache.entries()) {
-      if (v.expiresAtMs <= now) this.cache.delete(k);
-    }
-  }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Sliding-Window Rate Limiter (stops abusive bursts / bots)                  */
-/* -------------------------------------------------------------------------- */
-export class SlidingWindowRateLimiter {
-  private readonly buckets = new Map<string, number[]>();
-
-  constructor(
-    private readonly maxRequests: number,
-    private readonly windowMs: number,
-    private readonly nowFn: () => number = () => Date.now()
-  ) {}
-
-  allow(clientKey: string): { allowed: boolean; remaining: number; retryAfterMs: number } {
-    const now = this.nowFn();
-    const cutoff = now - this.windowMs;
-    const recent = (this.buckets.get(clientKey) ?? []).filter((ts) => ts > cutoff);
-
-    if (recent.length >= this.maxRequests) {
-      const oldest = recent[0];
-      return {
-        allowed: false,
-        remaining: 0,
-        retryAfterMs: Math.max(0, oldest + this.windowMs - now),
-      };
-    }
-
-    recent.push(now);
-    this.buckets.set(clientKey, recent);
-    return {
-      allowed: true,
-      remaining: this.maxRequests - recent.length,
-      retryAfterMs: 0,
-    };
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Retry with Exponential Backoff + Jitter                                    */
-/* -------------------------------------------------------------------------- */
 export async function withRetryBackoff<T>(
   fn: () => Promise<T>,
   options: {
@@ -311,67 +217,16 @@ export async function withRetryBackoff<T>(
   throw lastError;
 }
 
-/* -------------------------------------------------------------------------- */
-/* In-Flight Request Deduplicator (stops duplicate concurrent API calls)      */
-/* -------------------------------------------------------------------------- */
 export class InFlightDeduplicator {
   private readonly inflight = new Map<string, Promise<unknown>>();
 
   run<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const existing = this.inflight.get(key);
     if (existing) return existing as Promise<T>;
-
     const promise = fn().finally(() => {
       this.inflight.delete(key);
     });
     this.inflight.set(key, promise);
     return promise;
-  }
-
-  getActiveCount(): number {
-    return this.inflight.size;
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Backpressure / Bounded Concurrency Queue (sheds load instead of drowning)  */
-/* -------------------------------------------------------------------------- */
-export class BackpressureError extends Error {
-  readonly status = 429;
-  constructor(message = 'Server busy — queue capacity exceeded. Please retry shortly.') {
-    super(message);
-    this.name = 'BackpressureError';
-  }
-}
-
-export class ConcurrencyLimiter {
-  private running = 0;
-  private readonly queue: (() => void)[] = [];
-
-  constructor(
-    private readonly maxConcurrent: number,
-    private readonly maxQueueSize: number
-  ) {}
-
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.running >= this.maxConcurrent) {
-      if (this.queue.length >= this.maxQueueSize) {
-        throw new BackpressureError();
-      }
-      await new Promise<void>((resolve) => this.queue.push(resolve));
-    }
-
-    this.running += 1;
-    try {
-      return await fn();
-    } finally {
-      this.running -= 1;
-      const next = this.queue.shift();
-      if (next) next();
-    }
-  }
-
-  stats() {
-    return { running: this.running, queued: this.queue.length };
   }
 }

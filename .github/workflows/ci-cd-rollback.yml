@@ -1,4 +1,4 @@
-name: CI/CD with Healthcheck & Automated Rollback
+name: CI
 
 on:
   push:
@@ -13,66 +13,14 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
-
-      - name: Install dependencies cleanly
-        run: npm ci
-
-      - name: TypeScript strict typecheck
-        run: npm run typecheck
-
-      - name: Run integration & unit test suite
-        run: npm test -- --run
-
-      - name: Build production bundle with Brotli/Gzip sidecars
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --run
+      - run: npm run build
         env:
           VITE_ENABLE_DEMO_LOGIN: "false"
-        run: npm run build
-
-      - name: Verify pre-compressed Brotli & Gzip artifacts
-        run: |
-          test -n "$(find dist/assets -name '*.br' -print -quit)"
-          test -n "$(find dist/assets -name '*.gz' -print -quit)"
-
-  deploy_with_rollback:
-    needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Record previous healthy deployment ref
-        id: prev
-        run: echo "sha=${{ github.event.before }}" >> "$GITHUB_OUTPUT"
-
-      - name: Deploy new release (configure provider secret)
-        id: deploy
-        run: |
-          echo "Wire your Vercel / Cloud Run / Kubernetes rollout command here."
-          echo "Example: kubectl set image deploy/hiet-web web=ghcr.io/org/hiet-web:${{ github.sha }}"
-
-      - name: Smoke test /healthz after rollout
-        id: smoke
-        continue-on-error: true
-        run: |
-          if [ -n "${{ vars.PROD_HEALTHCHECK_URL }}" ]; then
-            curl --fail --silent --show-error --max-time 8 "${{ vars.PROD_HEALTHCHECK_URL }}"
-          else
-            echo "PROD_HEALTHCHECK_URL repository variable not configured yet; skipping remote probe."
-          fi
-
-      - name: Automated rollback on failed health probe
-        if: steps.smoke.outcome == 'failure'
-        run: |
-          echo "Health check failed! Rolling back to ${{ steps.prev.outputs.sha }}."
-          # Example Kubernetes rollback:
-          # kubectl rollout undo deploy/hiet-web
-          # Example Vercel rollback:
-          # vercel rollback --token "$VERCEL_TOKEN" --yes
-          exit 1
