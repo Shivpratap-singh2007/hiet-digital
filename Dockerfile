@@ -1,43 +1,30 @@
-# =============================================================================
-# HIET Digital Campus — Multi-stage Production Dockerfile
-# =============================================================================
-
-# Stage 1: Build the React + TypeScript bundle
+# Multi-stage stateless production image for HIET Digital Campus
+# Stage 1: Build static PWA bundle + pre-compressed .br and .gz sidecars
 FROM node:20-alpine AS builder
-
 WORKDIR /app
 
-# Install dependencies with cached layers
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
-# Copy full source and compile
 COPY . .
-RUN npm run build
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ARG VITE_ENABLE_DEMO_LOGIN=false
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
+ENV VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+ENV VITE_ENABLE_DEMO_LOGIN=$VITE_ENABLE_DEMO_LOGIN
 
-# Stage 2: Serve via Nginx Alpine with SPA fallback
-FROM nginx:alpine
+RUN npm run typecheck && npm run build
 
-# Remove default nginx static assets
-RUN rm -rf /usr/share/nginx/html/*
-
-# Copy built dist files
+# Stage 2: Stateless hardened Nginx serving pre-compressed assets as non-root
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+COPY nginx/app.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Provide SPA routing configuration
-RUN echo 'server { \
-    listen 80; \
-    server_name localhost; \
-    root /usr/share/nginx/html; \
-    index index.html index.htm; \
-    location / { \
-        try_files $uri $uri/ /index.html; \
-    } \
-    location /health { \
-        return 200 "healthy\n"; \
-    } \
-}' > /etc/nginx/conf.d/default.conf
+USER 101
+EXPOSE 8080
 
-EXPOSE 80
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

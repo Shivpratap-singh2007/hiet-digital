@@ -1,114 +1,70 @@
-/**
- * HIET Digital Campus — Attendance Risk Intelligence Engine
- * Himachal Institute of Engineering & Technology, Shahpur
- * 
- * Deterministic, rule-based, and explainable attendance guidance.
- * Formula for required continuous classes to reach target (default 75%):
- * n = Math.ceil((target * conducted - attended) / (1 - target))
- */
+import type { RiskTier } from '@/types';
 
-export type AttendanceRiskLevel = 'low' | 'medium' | 'high' | 'critical';
-
-export interface AttendanceRiskResult {
-  percentage: number;
-  riskLevel: AttendanceRiskLevel;
-  classesNeededForTarget: number;
-  recommendation: string;
+export interface EffectiveAttendanceMetrics {
+  totalSessions: number;
+  regularPresent: number;
+  bonusLectures: number;
+  effectivePresent: number;
+  regularPercentage: number;
+  effectivePercentage: number;
+  riskTier: RiskTier;
+  classesNeededFor75: number;
 }
 
-export interface SubjectAttendanceRiskSummary {
-  subjectId: string;
-  subjectName: string;
-  subjectCode: string;
-  conductedClasses: number;
-  attendedClasses: number;
-  percentage: number;
-  riskLevel: AttendanceRiskLevel;
-  classesNeededForTarget: number;
-  recommendation: string;
+export function classifyAttendanceRisk(percentage: number, totalSessions: number): RiskTier {
+  if (totalSessions === 0) return 'Safe';
+  if (percentage < 65) return 'Critical';
+  if (percentage < 75) return 'High';
+  if (percentage < 80) return 'Medium';
+  return 'Safe';
 }
 
 /**
- * Calculates deterministic attendance risk metrics and actionable targets.
- *
- * @param attendedClasses Number of lectures student was present
- * @param conductedClasses Total lectures conducted in semester
- * @param targetPercentage Minimum required percentage threshold (default: 75)
+ * Calculates consecutive attended lectures needed to reach 75% compliance:
+ * (present + x) / (total + x) >= 0.75 => x >= 3 * total - 4 * present
  */
-export function calculateAttendanceRisk(
-  attendedClasses: number,
-  conductedClasses: number,
-  targetPercentage = 75
-): AttendanceRiskResult {
-  const targetRatio = targetPercentage / 100;
+export function calculateClassesNeededFor75(effectivePresent: number, totalSessions: number): number {
+  if (totalSessions <= 0) return 0;
+  const pct = (effectivePresent / totalSessions) * 100;
+  if (pct >= 75) return 0;
+  return Math.max(0, Math.ceil(3 * totalSessions - 4 * effectivePresent));
+}
 
-  // Case 1: No classes conducted yet
-  if (conductedClasses <= 0) {
+export function computeEffectiveAttendance(
+  totalSessions: number,
+  regularPresent: number,
+  bonusLectures: number
+): EffectiveAttendanceMetrics {
+  if (totalSessions <= 0) {
     return {
-      percentage: 100,
-      riskLevel: 'low',
-      classesNeededForTarget: 0,
-      recommendation: 'No classes have been conducted yet.'
+      totalSessions: 0,
+      regularPresent: 0,
+      bonusLectures: Math.max(0, bonusLectures),
+      effectivePresent: 0,
+      regularPercentage: 100,
+      effectivePercentage: 100,
+      riskTier: 'Safe',
+      classesNeededFor75: 0,
     };
   }
 
-  // Safe percentage calculation rounded to 2 decimal places
-  const rawPct = (attendedClasses / conductedClasses) * 100;
-  const percentage = Math.round(rawPct * 100) / 100;
+  const safeRegular = Math.max(0, regularPresent);
+  const safeBonus = Math.max(0, bonusLectures);
+  const effectivePresent = Math.min(totalSessions, safeRegular + safeBonus);
 
-  // Case 2: On track (>= 75%)
-  if (percentage >= targetPercentage) {
-    return {
-      percentage,
-      riskLevel: 'low',
-      classesNeededForTarget: 0,
-      recommendation: 'Attendance is on track.'
-    };
-  }
+  const regularPercentage = Math.round((Math.min(totalSessions, safeRegular) / totalSessions) * 1000) / 10;
+  const effectivePercentage = Math.round((effectivePresent / totalSessions) * 1000) / 10;
+  const riskTier = classifyAttendanceRisk(effectivePercentage, totalSessions);
+  const classesNeededFor75 = calculateClassesNeededFor75(effectivePresent, totalSessions);
 
-  // Formula: n = ceil((target * conducted - attended) / (1 - target))
-  const rawNeeded = Math.ceil((targetRatio * conductedClasses - attendedClasses) / (1 - targetRatio));
-  const classesNeededForTarget = Math.max(0, rawNeeded);
-
-  // Case 3: Medium Risk (70.00% to 74.99%)
-  if (percentage >= 70.0) {
-    return {
-      percentage,
-      riskLevel: 'medium',
-      classesNeededForTarget,
-      recommendation: `You are below the ${targetPercentage}% attendance requirement. Attend the next ${classesNeededForTarget} classes continuously to reach ${targetPercentage}%.`
-    };
-  }
-
-  // Case 4: High Risk (60.00% to 69.99%)
-  if (percentage >= 60.0) {
-    return {
-      percentage,
-      riskLevel: 'high',
-      classesNeededForTarget,
-      recommendation: `Serious attendance risk (${percentage}%). Attend the next ${classesNeededForTarget} classes continuously or contact your faculty/class in-charge.`
-    };
-  }
-
-  // Case 5: Critical Risk (< 60.00%)
   return {
-    percentage,
-    riskLevel: 'critical',
-    classesNeededForTarget,
-    recommendation: `Critical attendance shortage (${percentage}%). Please schedule an urgent meeting with your faculty or class in-charge.`
+    totalSessions,
+    regularPresent: safeRegular,
+    bonusLectures: safeBonus,
+    effectivePresent,
+    regularPercentage,
+    effectivePercentage,
+    riskTier,
+    classesNeededFor75,
   };
-}
-
-/**
- * Evaluates whether an in-app attendance alert should be sent based on 7-day cooldown.
- */
-export function shouldSendAttendanceRiskNotification(
-  lastNotificationTimestamp: string | null | undefined,
-  cooldownDays = 7
-): boolean {
-  if (!lastNotificationTimestamp) return true;
-  const lastTime = new Date(lastNotificationTimestamp).getTime();
-  const now = Date.now();
-  const cooldownMs = cooldownDays * 24 * 60 * 60 * 1000;
-  return now - lastTime >= cooldownMs;
 }

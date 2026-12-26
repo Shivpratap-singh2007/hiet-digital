@@ -1,594 +1,1114 @@
 -- =============================================================================
--- HIMACHAL INSTITUTE OF ENGINEERING & TECHNOLOGY (HIET), SHAHPUR
--- Digital College Help Desk Portal - Supabase PostgreSQL Schema
+-- HIET DIGITAL CAMPUS ERP — MASTER POSTGRESQL & SUPABASE SCHEMA
+-- Institution: Himachal Institute of Engineering & Technology, Shahpur (H.P.)
+-- Engineered by Orbinq | Timezone Default: Asia/Kolkata (IST)
 -- =============================================================================
 
--- Enable UUID Extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- =============================================================================
--- 1. COLLEGE ACADEMIC STRUCTURE MASTER TABLES
--- =============================================================================
+-- -----------------------------------------------------------------------------
+-- 1. ENUMERATIONS
+-- -----------------------------------------------------------------------------
+DO $$ BEGIN
+  CREATE TYPE public.app_role AS ENUM (
+    'admin', 'md', 'principal', 'hod', 'class_incharge',
+    'faculty', 'warden', 'security_guard', 'library_staff',
+    'student', 'parent'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
--- DEPARTMENTS (CSE, ECE, ME, CE, Applied Sciences)
+DO $$ BEGIN
+  CREATE TYPE public.residence_type AS ENUM ('day_scholar', 'hosteler');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.gender_type AS ENUM ('male', 'female', 'other');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.hostel_type AS ENUM ('boys', 'girls');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.attendance_status AS ENUM ('present', 'absent', 'late');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.bonus_category AS ENUM (
+    'rd_lab', 'ncc', 'nss', 'hackathon', 'sports', 'college_event', 'other'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.leave_category AS ENUM ('normal', 'medical', 'duty');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.approval_status AS ENUM (
+    'pending', 'approved', 'rejected', 'checked_out', 'returned', 'expired', 'revoked'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.canteen_order_status AS ENUM ('placed', 'preparing', 'ready', 'collected', 'cancelled');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.complaint_priority AS ENUM ('low', 'medium', 'urgent');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- -----------------------------------------------------------------------------
+-- 2. ORGANIZATIONAL STRUCTURE & MULTI-ROLE GOVERNANCE
+-- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.departments (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    code VARCHAR(50) UNIQUE NOT NULL, -- 'CSE', 'ECE', 'ME', 'CE', 'AS&H'
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  code VARCHAR(20) UNIQUE NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  established_year INT DEFAULT 2010,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- BRANCHES (CSE, CSE AI/ML, ECE, ME, CE)
-CREATE TABLE IF NOT EXISTS public.branches (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    department_id UUID REFERENCES public.departments(id) ON DELETE CASCADE,
-    code VARCHAR(50) UNIQUE NOT NULL, -- 'CSE', 'CSE AI/ML'
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.classes (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  department_id UUID NOT NULL REFERENCES public.departments(id) ON DELETE CASCADE,
+  semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  section VARCHAR(10) NOT NULL DEFAULT 'A',
+  academic_year VARCHAR(20) NOT NULL DEFAULT '2026-27',
+  UNIQUE (department_id, semester, section, academic_year)
 );
 
--- SEMESTERS (Semester 1 through 8)
-CREATE TABLE IF NOT EXISTS public.semesters (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    semester_number INT UNIQUE NOT NULL CHECK (semester_number BETWEEN 1 AND 8)
-);
-
--- SECTIONS (Section A, Section B)
-CREATE TABLE IF NOT EXISTS public.sections (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(10) UNIQUE NOT NULL -- 'A', 'B', 'C'
-);
-
--- =============================================================================
--- 2. COLLEGE CONTROLLED PRELOADED MASTERS (Section 2)
--- =============================================================================
-
--- STUDENTS MASTER TABLE (College Admin Record of Enrolled Students)
-CREATE TABLE IF NOT EXISTS public.students_master (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id VARCHAR(50) UNIQUE, -- optional legacy identifier
-    roll_no VARCHAR(50) UNIQUE NOT NULL,
-    full_name VARCHAR(255),
-    name VARCHAR(255) NOT NULL,
-    father_name VARCHAR(255),
-    mother_name VARCHAR(255),
-    date_of_birth DATE,
-    dob DATE,
-    department VARCHAR(100) NOT NULL DEFAULT 'CSE',
-    course VARCHAR(100) NOT NULL DEFAULT 'B.Tech',
-    branch VARCHAR(100) NOT NULL, -- 'CSE', 'CSE AI/ML', 'ECE', 'ME', 'CE'
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    section VARCHAR(10) NOT NULL DEFAULT 'A',
-    college_email VARCHAR(255) UNIQUE,
-    phone VARCHAR(20),
-    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled', 'graduated', 'suspended')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- TEACHERS MASTER TABLE (College Admin Record of Appointed Faculty)
-CREATE TABLE IF NOT EXISTS public.teachers_master (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    faculty_id VARCHAR(50) UNIQUE NOT NULL,
-    full_name VARCHAR(255) NOT NULL,
-    name VARCHAR(255),
-    department VARCHAR(100) NOT NULL, -- 'CSE', 'ECE', 'ME', 'CE', 'AS&H'
-    designation VARCHAR(100) NOT NULL, -- 'Professor', 'Associate Professor', 'Assistant Professor', 'HOD'
-    role VARCHAR(20) NOT NULL DEFAULT 'teacher' CHECK (role IN ('teacher', 'hod')),
-    college_email VARCHAR(255) UNIQUE NOT NULL,
-    phone VARCHAR(20),
-    is_hod BOOLEAN NOT NULL DEFAULT FALSE,
-    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'disabled', 'on_leave', 'resigned')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- =============================================================================
--- 3. USER PROFILES TABLE (Section 5 - Auth Linking)
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.profiles (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('student', 'teacher', 'admin', 'hod')),
-    student_id UUID REFERENCES public.students_master(id) ON DELETE SET NULL,
-    teacher_id UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    faculty_id VARCHAR(50), -- text identifier reference matching teachers_master.faculty_id
-    name VARCHAR(255) NOT NULL,
-    email VARCHAR(255) NOT NULL,
-    must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
-    avatar_url TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- =============================================================================
--- 4. ACADEMICS & COURSE MANAGEMENT
--- =============================================================================
-
--- SUBJECTS TABLE
 CREATE TABLE IF NOT EXISTS public.subjects (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    subject_code VARCHAR(50) UNIQUE NOT NULL,
-    subject_name VARCHAR(255) NOT NULL,
-    branch VARCHAR(100) NOT NULL,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    teacher_id UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  department_id UUID NOT NULL REFERENCES public.departments(id) ON DELETE CASCADE,
+  code VARCHAR(30) UNIQUE NOT NULL,
+  name VARCHAR(200) NOT NULL,
+  semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  credits NUMERIC(3,1) NOT NULL DEFAULT 4.0,
+  faculty_user_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- TEACHER SUBJECT ALLOCATIONS
-CREATE TABLE IF NOT EXISTS public.teacher_subjects (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    teacher_id UUID NOT NULL REFERENCES public.teachers_master(id) ON DELETE CASCADE,
-    subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    section VARCHAR(10) NOT NULL DEFAULT 'A',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.hostels (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  code VARCHAR(30) UNIQUE NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  hostel_type public.hostel_type NOT NULL,
+  capacity INT NOT NULL DEFAULT 150,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ATTENDANCE TABLE
-CREATE TABLE IF NOT EXISTS public.attendance (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
-    date DATE NOT NULL,
-    status VARCHAR(20) NOT NULL CHECK (status IN ('Present', 'Absent', 'Late', 'Excused')),
-    marked_by UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT unique_student_subject_date UNIQUE (student_id, subject_id, date)
+CREATE TABLE IF NOT EXISTS public.campus_zones (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  code VARCHAR(40) UNIQUE NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  latitude NUMERIC(10,7) NOT NULL,
+  longitude NUMERIC(10,7) NOT NULL,
+  radius_meters INT NOT NULL DEFAULT 60,
+  zone_type VARCHAR(40) NOT NULL DEFAULT 'academic',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ACADEMIC RECORDS (Grades & CGPA/SGPA)
-CREATE TABLE IF NOT EXISTS public.academic_records (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    subject_id UUID REFERENCES public.subjects(id) ON DELETE SET NULL,
-    marks NUMERIC(5, 2) NOT NULL,
-    grade VARCHAR(5) NOT NULL, -- 'A+', 'A', 'B+', 'B', 'C', 'P', 'F'
-    grade_point NUMERIC(4, 2) NOT NULL,
-    sgpa NUMERIC(4, 2),
-    cgpa NUMERIC(4, 2),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- NOTE: Never store a single role column on profiles; roles live in user_roles.
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email VARCHAR(255) UNIQUE NOT NULL,
+  full_name VARCHAR(200) NOT NULL,
+  employee_code VARCHAR(60) UNIQUE,
+  phone VARCHAR(30),
+  avatar_url TEXT,
+  bound_device_id VARCHAR(255),
+  device_bound_at TIMESTAMPTZ,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- SESSIONAL EXAM RESULTS TABLE (Sessional 1 & Sessional 2)
-CREATE TABLE IF NOT EXISTS public.sessional_results (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    student_roll VARCHAR(50) NOT NULL,
-    student_name VARCHAR(255) NOT NULL,
-    subject_name VARCHAR(255) NOT NULL,
-    subject_code VARCHAR(50) NOT NULL,
-    exam_type VARCHAR(50) NOT NULL CHECK (exam_type IN ('Sessional 1', 'Sessional 2')),
-    marks_obtained NUMERIC(5, 2) NOT NULL,
-    max_marks NUMERIC(5, 2) NOT NULL DEFAULT 25.00,
-    percentage INT NOT NULL,
-    semester INT NOT NULL,
-    branch VARCHAR(100) NOT NULL,
-    is_published BOOLEAN NOT NULL DEFAULT TRUE,
-    remarks TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.user_roles (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  role public.app_role NOT NULL,
+  department_id UUID REFERENCES public.departments(id) ON DELETE SET NULL,
+  class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+  hostel_id UUID REFERENCES public.hostels(id) ON DELETE SET NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE NULLS NOT DISTINCT (user_id, role, department_id, class_id, hostel_id)
 );
 
--- CLASS TESTS TABLE
-CREATE TABLE IF NOT EXISTS public.class_tests (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    teacher_id UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    subject_id UUID REFERENCES public.subjects(id) ON DELETE CASCADE,
-    test_name VARCHAR(255) NOT NULL,
-    max_marks NUMERIC(5, 2) NOT NULL DEFAULT 20.00,
-    date DATE NOT NULL,
-    semester INT NOT NULL,
-    branch VARCHAR(100) NOT NULL,
-    section VARCHAR(10) NOT NULL DEFAULT 'A',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.student_profiles (
+  user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  roll_no VARCHAR(50) UNIQUE NOT NULL,
+  department_id UUID NOT NULL REFERENCES public.departments(id) ON DELETE RESTRICT,
+  class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
+  semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  section VARCHAR(10) NOT NULL DEFAULT 'A',
+  residence_type public.residence_type NOT NULL DEFAULT 'day_scholar',
+  gender public.gender_type NOT NULL DEFAULT 'male',
+  hostel_id UUID REFERENCES public.hostels(id) ON DELETE SET NULL,
+  room_no VARCHAR(30),
+  parent_name VARCHAR(150),
+  parent_phone VARCHAR(30),
+  parent_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  cgpa NUMERIC(4,2) DEFAULT 0.00,
+  sgpa NUMERIC(4,2) DEFAULT 0.00,
+  backlogs INT NOT NULL DEFAULT 0,
+  exam_hall VARCHAR(80) DEFAULT 'Examination Hall A',
+  exam_seat VARCHAR(20) DEFAULT 'C-3',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- TIMETABLE TABLE (Section 12)
-CREATE TABLE IF NOT EXISTS public.timetable (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    department VARCHAR(100) NOT NULL DEFAULT 'CSE',
-    branch VARCHAR(100) NOT NULL,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    section VARCHAR(10) NOT NULL DEFAULT 'A',
-    day VARCHAR(20) NOT NULL CHECK (day IN ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')),
-    start_time VARCHAR(20) NOT NULL,
-    end_time VARCHAR(20) NOT NULL,
-    start_hour_24 INT NOT NULL,
-    start_minute INT NOT NULL,
-    end_hour_24 INT NOT NULL,
-    end_minute INT NOT NULL,
-    subject_code VARCHAR(50) NOT NULL,
-    subject_name VARCHAR(255) NOT NULL,
-    teacher_id VARCHAR(50),
-    teacher_name VARCHAR(255) NOT NULL,
-    room_number VARCHAR(50) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Enforce strict Boys/Girls hostel gender isolation & Day Scholar integrity
+CREATE OR REPLACE FUNCTION public.enforce_student_hostel_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_hostel_type public.hostel_type;
+BEGIN
+  IF NEW.residence_type = 'day_scholar' THEN
+    NEW.hostel_id := NULL;
+    NEW.room_no := NULL;
+    RETURN NEW;
+  END IF;
+
+  IF NEW.hostel_id IS NOT NULL THEN
+    SELECT hostel_type INTO v_hostel_type FROM public.hostels WHERE id = NEW.hostel_id;
+    IF v_hostel_type = 'boys' AND NEW.gender <> 'male' THEN
+      RAISE EXCEPTION 'Gender isolation violation: only male hostelers can be assigned to a Boys Hostel';
+    END IF;
+    IF v_hostel_type = 'girls' AND NEW.gender <> 'female' THEN
+      RAISE EXCEPTION 'Gender isolation violation: only female hostelers can be assigned to a Girls Hostel';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_student_hostel ON public.student_profiles;
+CREATE TRIGGER trg_enforce_student_hostel
+  BEFORE INSERT OR UPDATE ON public.student_profiles
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_student_hostel_integrity();
+
+-- -----------------------------------------------------------------------------
+-- 3. ANTI-PROXY QR ATTENDANCE, BONUS ATTENDANCE & ACADEMICS (04-12)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.attendance_sessions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  faculty_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
+  session_date DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE,
+  room_no VARCHAR(40) NOT NULL,
+  origin_lat NUMERIC(10,7) NOT NULL,
+  origin_lng NUMERIC(10,7) NOT NULL,
+  max_radius_meters INT NOT NULL DEFAULT 15 CHECK (max_radius_meters BETWEEN 5 AND 100),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ended_at TIMESTAMPTZ
 );
 
--- SYLLABUS TABLE
-CREATE TABLE IF NOT EXISTS public.syllabus (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    branch VARCHAR(100) NOT NULL,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    subject_id UUID REFERENCES public.subjects(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
-    file_url TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Isolated rotating QR secrets: DENY ALL RLS to prevent client token scraping
+CREATE TABLE IF NOT EXISTS public.attendance_session_secrets (
+  session_id UUID PRIMARY KEY REFERENCES public.attendance_sessions(id) ON DELETE CASCADE,
+  current_token VARCHAR(128) NOT NULL,
+  previous_token VARCHAR(128),
+  token_expires_at TIMESTAMPTZ NOT NULL,
+  rotation_count INT NOT NULL DEFAULT 1,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- SYLLABUS PROGRESS TRACKER TABLE
-CREATE TABLE IF NOT EXISTS public.syllabus_progress (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    subject_code VARCHAR(50) NOT NULL,
-    subject_name VARCHAR(255) NOT NULL,
-    unit_number INT NOT NULL CHECK (unit_number BETWEEN 1 AND 6),
-    unit_name VARCHAR(255) NOT NULL,
-    completion_percentage INT NOT NULL CHECK (completion_percentage BETWEEN 0 AND 100),
-    important_topics TEXT,
-    updated_by UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.attendance_records (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  session_id UUID NOT NULL REFERENCES public.attendance_sessions(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status public.attendance_status NOT NULL DEFAULT 'present',
+  marked_via VARCHAR(30) NOT NULL DEFAULT 'qr_gps',
+  device_id VARCHAR(255),
+  student_lat NUMERIC(10,7),
+  student_lng NUMERIC(10,7),
+  distance_meters NUMERIC(8,2),
+  marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (session_id, student_user_id)
 );
 
--- PREVIOUS YEAR QUESTIONS (PYQs) TABLE
-CREATE TABLE IF NOT EXISTS public.pyqs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
-    semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
-    year INT NOT NULL,
-    exam_type VARCHAR(50) NOT NULL DEFAULT 'End Semester' CHECK (exam_type IN ('Mid Semester', 'End Semester', 'Supplementary')),
-    file_url TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE UNIQUE INDEX IF NOT EXISTS uq_attendance_session_device
+  ON public.attendance_records(session_id, device_id)
+  WHERE device_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS public.bonus_attendance (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  lectures_added INT NOT NULL CHECK (lectures_added BETWEEN 1 AND 25),
+  category public.bonus_category NOT NULL,
+  remarks TEXT NOT NULL,
+  proof_path TEXT,
+  awarded_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- =============================================================================
--- 5. ACHIEVEMENTS TABLE (Section 7)
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.achievements (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL,
-    event_name VARCHAR(255),
-    achievement_type VARCHAR(100), -- 'Hackathon', 'Competition', 'Academic', 'Sports', 'Certification', 'Internship'
-    position VARCHAR(100), -- 'Winner / 1st Position', 'Runner Up', 'Gold Medal'
-    description TEXT NOT NULL,
-    achievement_date DATE,
-    certificate_url TEXT,
-    verification_status VARCHAR(20) NOT NULL DEFAULT 'Verified' CHECK (verification_status IN ('Pending', 'Verified', 'Rejected')),
-    added_by VARCHAR(100), -- Faculty ID or HOD ID who recorded this
-    added_by_name VARCHAR(255),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.timetable_slots (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  faculty_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  day_of_week INT NOT NULL CHECK (day_of_week BETWEEN 1 AND 6),
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  room_no VARCHAR(40) NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'scheduled'
 );
 
--- =============================================================================
--- 6. LEAVES & COMPLAINTS PRIVACY (Section 13 & 14)
--- =============================================================================
-
--- ONLINE LEAVE REQUESTS TABLE
-CREATE TABLE IF NOT EXISTS public.leave_requests (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
-    reason TEXT NOT NULL,
-    document_url TEXT,
-    status VARCHAR(20) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
-    reviewed_by UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    remarks TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.syllabus_units (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  unit_number INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  topics_summary TEXT,
+  is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  completed_at TIMESTAMPTZ,
+  updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL
 );
 
--- COMPLAINTS TABLE (Confidential - Section 13)
-CREATE TABLE IF NOT EXISTS public.complaints (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    category VARCHAR(100) NOT NULL CHECK (category IN ('Academic', 'Hostel', 'Infrastructure', 'Mess/Canteen', 'Library', 'Accounts/Fee', 'Anti-Ragging', 'Other')),
-    title VARCHAR(255) NOT NULL,
-    description TEXT NOT NULL,
-    attachment_url TEXT,
-    priority VARCHAR(20) NOT NULL DEFAULT 'Medium' CHECK (priority IN ('Low', 'Medium', 'High', 'Urgent')),
-    status VARCHAR(20) NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted', 'Under Review', 'Resolved', 'Closed')),
-    assigned_to UUID REFERENCES public.teachers_master(id) ON DELETE SET NULL,
-    admin_response TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.pyq_papers (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  exam_year INT NOT NULL,
+  exam_session VARCHAR(40) NOT NULL DEFAULT 'Nov-Dec',
+  file_path TEXT NOT NULL,
+  uploaded_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- DOUBTS TABLE
-CREATE TABLE IF NOT EXISTS public.doubts (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    teacher_id UUID NOT NULL REFERENCES public.teachers_master(id) ON DELETE CASCADE,
-    subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
-    question TEXT NOT NULL,
-    attachment_url TEXT,
-    status VARCHAR(20) NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Answered', 'Resolved')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.assignments (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
+  title VARCHAR(220) NOT NULL,
+  instructions TEXT,
+  attachment_path TEXT,
+  due_date TIMESTAMPTZ NOT NULL,
+  max_marks INT NOT NULL DEFAULT 10,
+  created_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- DOUBT MESSAGES TABLE
-CREATE TABLE IF NOT EXISTS public.doubt_messages (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    doubt_id UUID NOT NULL REFERENCES public.doubts(id) ON DELETE CASCADE,
-    sender_id UUID NOT NULL, -- references profiles(id)
-    sender_role VARCHAR(20) NOT NULL CHECK (sender_role IN ('student', 'teacher', 'admin', 'hod')),
-    message TEXT NOT NULL,
-    attachment_url TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.assignment_submissions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  assignment_id UUID NOT NULL REFERENCES public.assignments(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  answer_text TEXT,
+  file_path TEXT,
+  marks_awarded NUMERIC(5,2),
+  feedback TEXT,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  graded_at TIMESTAMPTZ,
+  UNIQUE (assignment_id, student_user_id)
 );
 
--- =============================================================================
--- 7. NOTIFICATIONS TABLE (Section 11)
--- =============================================================================
-CREATE TABLE IF NOT EXISTS public.notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    recipient_user_id UUID, -- recipient user profile / auth ID
-    user_id UUID, -- alias for backwards compatibility
-    title VARCHAR(255) NOT NULL,
-    message TEXT NOT NULL,
-    type VARCHAR(50) DEFAULT 'notice', -- 'leave', 'achievement', 'complaint', 'attendance', 'doubt', 'academic', 'notice'
-    related_record_id VARCHAR(100),
-    link_url TEXT,
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.sessional_marks (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  exam_label VARCHAR(40) NOT NULL,
+  marks_obtained NUMERIC(5,2) NOT NULL,
+  max_marks NUMERIC(5,2) NOT NULL DEFAULT 30,
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- =============================================================================
--- 8. CAMPUS PORTAL UTILITIES (Calendar, Notices, Maps, Socials, Gate Pass)
--- =============================================================================
-
-CREATE TABLE IF NOT EXISTS public.calendar_events (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    event_type VARCHAR(50) NOT NULL CHECK (event_type IN ('Classes', 'Exams', 'Holidays', 'Events', 'Seminars', 'Hackathons', 'Assignments', 'Important Dates')),
-    start_datetime TIMESTAMPTZ NOT NULL,
-    end_datetime TIMESTAMPTZ NOT NULL,
-    department VARCHAR(100) DEFAULT 'ALL',
-    created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.semester_results (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  semester INT NOT NULL CHECK (semester BETWEEN 1 AND 8),
+  sgpa NUMERIC(4,2) NOT NULL,
+  cgpa NUMERIC(4,2) NOT NULL,
+  credits_earned NUMERIC(4,1) NOT NULL,
+  backlogs INT NOT NULL DEFAULT 0,
+  status VARCHAR(30) NOT NULL DEFAULT 'provisional',
+  published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (student_user_id, semester)
 );
 
-CREATE TABLE IF NOT EXISTS public.notices (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title VARCHAR(255) NOT NULL,
-    content TEXT NOT NULL,
-    attachment_url TEXT,
-    audience VARCHAR(50) NOT NULL DEFAULT 'All' CHECK (audience IN ('All', 'Students', 'Teachers', 'CSE', 'ECE', 'ME', 'CE')),
-    priority VARCHAR(20) NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Normal', 'Important', 'Urgent')),
-    created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE IF NOT EXISTS public.academic_doubts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  subject_id UUID NOT NULL REFERENCES public.subjects(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  faculty_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  question TEXT NOT NULL,
+  attachment_path TEXT,
+  is_published_faq BOOLEAN NOT NULL DEFAULT FALSE,
+  is_resolved BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS public.campus_locations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(255) NOT NULL,
-    category VARCHAR(100) NOT NULL CHECK (category IN ('Academic Block', 'Laboratory', 'Library', 'Hostel', 'Canteen', 'Administration', 'Sports Ground', 'Main Gate', 'CSE Department', 'AI/ML Department', 'Labs')),
-    description TEXT,
-    building_code VARCHAR(50),
-    floor_info VARCHAR(100),
-    latitude NUMERIC(10, 7) NOT NULL,
-    longitude NUMERIC(10, 7) NOT NULL,
-    icon VARCHAR(50) DEFAULT 'map-pin',
-    contact_ext VARCHAR(20)
+CREATE TABLE IF NOT EXISTS public.doubt_replies (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  doubt_id UUID NOT NULL REFERENCES public.academic_doubts(id) ON DELETE CASCADE,
+  author_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS public.college_social_links (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    platform VARCHAR(100) NOT NULL,
-    url TEXT NOT NULL,
-    display_title VARCHAR(255) NOT NULL,
-    icon_name VARCHAR(50) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- -----------------------------------------------------------------------------
+-- 4. LOGISTICS, TRANSPORT, MESS & CANTEEN (13-16)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.bus_routes (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  route_code VARCHAR(30) UNIQUE NOT NULL,
+  route_name VARCHAR(150) NOT NULL,
+  driver_name VARCHAR(120) NOT NULL,
+  driver_phone VARCHAR(30) NOT NULL,
+  stops JSONB NOT NULL DEFAULT '[]'::jsonb,
+  current_lat NUMERIC(10,7),
+  current_lng NUMERIC(10,7),
+  speed_kmh NUMERIC(5,1) DEFAULT 0,
+  eta_minutes INT DEFAULT 12,
+  hardware_status VARCHAR(40) NOT NULL DEFAULT 'ready_for_gps_hardware',
+  last_telemetry_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS public.mess_weekly_menu (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  day_of_week INT NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+  breakfast TEXT NOT NULL,
+  lunch TEXT NOT NULL,
+  evening_tea TEXT NOT NULL,
+  dinner TEXT NOT NULL,
+  nutrition_tags TEXT[] DEFAULT ARRAY[]::TEXT[],
+  effective_from DATE NOT NULL DEFAULT CURRENT_DATE,
+  updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  UNIQUE (day_of_week)
+);
+
+CREATE TABLE IF NOT EXISTS public.canteen_menu_items (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name VARCHAR(120) NOT NULL,
+  category VARCHAR(60) NOT NULL,
+  price_inr NUMERIC(8,2) NOT NULL,
+  prep_minutes INT NOT NULL DEFAULT 8,
+  is_available BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS public.canteen_orders (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  token_code VARCHAR(20) UNIQUE NOT NULL,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  recess_slot VARCHAR(40) NOT NULL,
+  items JSONB NOT NULL,
+  total_inr NUMERIC(8,2) NOT NULL,
+  status public.canteen_order_status NOT NULL DEFAULT 'placed',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- -----------------------------------------------------------------------------
+-- 5. EXAMINATIONS, FEES & NO-DUES CLEARANCE (17-20)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.fee_ledger (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  academic_year VARCHAR(20) NOT NULL DEFAULT '2026-27',
+  total_fee_inr NUMERIC(10,2) NOT NULL,
+  paid_fee_inr NUMERIC(10,2) NOT NULL DEFAULT 0,
+  balance_inr NUMERIC(10,2) GENERATED ALWAYS AS (total_fee_inr - paid_fee_inr) STORED,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.fee_receipts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  receipt_no VARCHAR(50) UNIQUE NOT NULL,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  amount_inr NUMERIC(10,2) NOT NULL,
+  payment_mode VARCHAR(40) NOT NULL,
+  paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.no_dues_clearances (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  department_unit VARCHAR(40) NOT NULL CHECK (department_unit IN ('library', 'sports', 'hostel', 'accounts', 'labs')),
+  status public.approval_status NOT NULL DEFAULT 'pending',
+  hold_reason TEXT,
+  dispute_note TEXT,
+  reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  UNIQUE (student_user_id, department_unit)
+);
+
+CREATE TABLE IF NOT EXISTS public.hall_tickets (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  exam_session VARCHAR(80) NOT NULL,
+  verification_token VARCHAR(120) UNIQUE NOT NULL,
+  is_eligible BOOLEAN NOT NULL DEFAULT FALSE,
+  exam_hall VARCHAR(80) NOT NULL DEFAULT 'Examination Hall A',
+  exam_seat VARCHAR(20) NOT NULL DEFAULT 'C-3',
+  invigilator_checked_in BOOLEAN NOT NULL DEFAULT FALSE,
+  issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- -----------------------------------------------------------------------------
+-- 6. NOTIFICATIONS, ADAPTER LOGS & PRESENCE COMMAND CENTER (21-23, 28-31)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.notification_delivery_logs (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  recipient_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  recipient_phone VARCHAR(30),
+  channel VARCHAR(30) NOT NULL CHECK (channel IN ('in_app', 'whatsapp_adapter', 'sim_sms_adapter')),
+  template_key VARCHAR(80) NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  delivery_status VARCHAR(40) NOT NULL DEFAULT 'queued_adapter_ready',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS public.gate_passes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    student_id UUID NOT NULL REFERENCES public.students_master(id) ON DELETE CASCADE,
-    student_roll VARCHAR(50) NOT NULL,
-    student_name VARCHAR(255) NOT NULL,
-    pass_type VARCHAR(50) NOT NULL CHECK (pass_type IN ('Day Pass', 'Hostel Leave', 'Emergency Exit', 'Event Visit')),
-    valid_from TIMESTAMPTZ NOT NULL,
-    valid_until TIMESTAMPTZ NOT NULL,
-    purpose TEXT NOT NULL,
-    qr_code_token TEXT UNIQUE NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Used', 'Expired', 'Cancelled')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  destination VARCHAR(200) NOT NULL,
+  reason TEXT NOT NULL,
+  requested_exit TIMESTAMPTZ NOT NULL,
+  expected_return TIMESTAMPTZ NOT NULL,
+  status public.approval_status NOT NULL DEFAULT 'pending',
+  verification_token VARCHAR(120) UNIQUE NOT NULL,
+  approved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  checked_out_at TIMESTAMPTZ,
+  returned_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- =============================================================================
--- 9. ROW LEVEL SECURITY (RLS) POLICIES (Section 15 - Mandatory Security)
--- =============================================================================
-ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.semesters ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.sections ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.students_master ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.teachers_master ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS public.hostel_attendance (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  hostel_id UUID NOT NULL REFERENCES public.hostels(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  roll_date DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE,
+  shift VARCHAR(20) NOT NULL CHECK (shift IN ('morning', 'night')),
+  status VARCHAR(20) NOT NULL CHECK (status IN ('in_hostel', 'out_pass', 'on_leave', 'absent')),
+  marked_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (student_user_id, roll_date, shift)
+);
+
+CREATE TABLE IF NOT EXISTS public.hostel_outpasses (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  hostel_id UUID NOT NULL REFERENCES public.hostels(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  destination VARCHAR(200) NOT NULL,
+  reason TEXT NOT NULL,
+  departure_at TIMESTAMPTZ NOT NULL,
+  expected_return_at TIMESTAMPTZ NOT NULL,
+  status public.approval_status NOT NULL DEFAULT 'pending',
+  verification_token VARCHAR(120) UNIQUE NOT NULL,
+  warden_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  warden_remarks TEXT,
+  checked_out_at TIMESTAMPTZ,
+  returned_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.leave_applications (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  category public.leave_category NOT NULL DEFAULT 'normal',
+  from_date DATE NOT NULL,
+  to_date DATE NOT NULL,
+  reason TEXT NOT NULL,
+  medical_cert_path TEXT,
+  status public.approval_status NOT NULL DEFAULT 'pending',
+  reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  review_remarks TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.gate_checkpoint_logs (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  pass_token VARCHAR(120),
+  student_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  visitor_name VARCHAR(120),
+  vehicle_no VARCHAR(40),
+  action VARCHAR(30) NOT NULL CHECK (action IN ('exit', 'entry', 'visitor_in', 'rejected')),
+  guard_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.student_zone_presence (
+  student_user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
+  zone_id UUID REFERENCES public.campus_zones(id) ON DELETE SET NULL,
+  presence_date DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE,
+  on_campus BOOLEAN NOT NULL DEFAULT TRUE,
+  source VARCHAR(40) NOT NULL DEFAULT 'qr_scan',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.faculty_daily_presence (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  faculty_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  presence_date DATE NOT NULL DEFAULT (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE,
+  in_college BOOLEAN NOT NULL DEFAULT TRUE,
+  checked_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (faculty_user_id, presence_date)
+);
+
+-- -----------------------------------------------------------------------------
+-- 7. PLACEMENTS, CAMPUS LIFE, LIBRARY, EVENTS & NOTICES (24-27, 32-40)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.placement_drives (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  company_name VARCHAR(150) NOT NULL,
+  role_title VARCHAR(150) NOT NULL,
+  ctc_lpa NUMERIC(5,2) NOT NULL,
+  min_cgpa NUMERIC(4,2) NOT NULL DEFAULT 6.0,
+  eligible_branches TEXT[] NOT NULL DEFAULT ARRAY['CSE', 'ECE'],
+  deadline DATE NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.placement_applications (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  drive_id UUID NOT NULL REFERENCES public.placement_drives(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status VARCHAR(40) NOT NULL DEFAULT 'applied',
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (drive_id, student_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.interview_questions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  topic VARCHAR(80) NOT NULL,
+  role_track VARCHAR(80) NOT NULL,
+  question TEXT NOT NULL,
+  model_answer TEXT NOT NULL,
+  tips TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.alumni_mentors (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  full_name VARCHAR(150) NOT NULL,
+  graduation_year INT NOT NULL,
+  company VARCHAR(150) NOT NULL,
+  domain VARCHAR(100) NOT NULL,
+  consent_public BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE IF NOT EXISTS public.mentorship_requests (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  mentor_id UUID NOT NULL REFERENCES public.alumni_mentors(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  topic TEXT NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'requested',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Feature 33: Anonymous complaints MUST store submitted_by = NULL
+CREATE TABLE IF NOT EXISTS public.complaints (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  tracking_code VARCHAR(30) UNIQUE NOT NULL,
+  is_anonymous BOOLEAN NOT NULL DEFAULT FALSE,
+  submitted_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  category VARCHAR(60) NOT NULL,
+  priority public.complaint_priority NOT NULL DEFAULT 'medium',
+  description TEXT NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'open',
+  resolution_notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE FUNCTION public.enforce_anonymous_complaint()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.is_anonymous THEN
+    NEW.submitted_by := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_enforce_anonymous_complaint ON public.complaints;
+CREATE TRIGGER trg_enforce_anonymous_complaint
+  BEFORE INSERT OR UPDATE ON public.complaints
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_anonymous_complaint();
+
+CREATE TABLE IF NOT EXISTS public.maintenance_tickets (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  location VARCHAR(120) NOT NULL,
+  description TEXT NOT NULL,
+  photo_path TEXT,
+  priority public.complaint_priority NOT NULL DEFAULT 'medium',
+  status VARCHAR(30) NOT NULL DEFAULT 'open',
+  reported_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  assigned_to UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.lost_found_items (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  item_title VARCHAR(150) NOT NULL,
+  found_location VARCHAR(150) NOT NULL,
+  hidden_verification_hint TEXT NOT NULL,
+  status VARCHAR(30) NOT NULL DEFAULT 'unclaimed',
+  claimant_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  handover_notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.student_achievements (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  title VARCHAR(180) NOT NULL,
+  category VARCHAR(60) NOT NULL,
+  certificate_path TEXT,
+  status public.approval_status NOT NULL DEFAULT 'pending',
+  verified_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.library_books (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  isbn VARCHAR(40) UNIQUE NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  author VARCHAR(150) NOT NULL,
+  shelf_location VARCHAR(60) NOT NULL,
+  total_copies INT NOT NULL DEFAULT 3,
+  available_copies INT NOT NULL DEFAULT 3
+);
+
+CREATE TABLE IF NOT EXISTS public.library_issues (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  book_id UUID NOT NULL REFERENCES public.library_books(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  issued_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date DATE NOT NULL,
+  returned_at DATE,
+  renewal_requested BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS public.campus_events (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  title VARCHAR(180) NOT NULL,
+  category VARCHAR(60) NOT NULL,
+  event_date DATE NOT NULL,
+  venue VARCHAR(120) NOT NULL,
+  description TEXT
+);
+
+CREATE TABLE IF NOT EXISTS public.event_registrations (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  event_id UUID NOT NULL REFERENCES public.campus_events(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  pass_token VARCHAR(120) UNIQUE NOT NULL,
+  checked_in BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (event_id, student_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.notices (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  title VARCHAR(220) NOT NULL,
+  body TEXT NOT NULL,
+  audience_scope VARCHAR(40) NOT NULL DEFAULT 'all',
+  department_id UUID REFERENCES public.departments(id) ON DELETE SET NULL,
+  hostel_id UUID REFERENCES public.hostels(id) ON DELETE SET NULL,
+  is_emergency BOOLEAN NOT NULL DEFAULT FALSE,
+  expires_at DATE,
+  published_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- -----------------------------------------------------------------------------
+-- 8. SECURITY DEFINER HELPERS & ANTI-PROXY RPCs
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.has_role(
+  p_role public.app_role,
+  p_dept_id UUID DEFAULT NULL,
+  p_class_id UUID DEFAULT NULL,
+  p_hostel_id UUID DEFAULT NULL
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = auth.uid()
+      AND ur.is_active = TRUE
+      AND ur.role = p_role
+      AND (p_dept_id IS NULL OR ur.department_id = p_dept_id)
+      AND (p_class_id IS NULL OR ur.class_id = p_class_id)
+      AND (p_hostel_id IS NULL OR ur.hostel_id = p_hostel_id)
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_staff_executive()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = auth.uid()
+      AND ur.is_active = TRUE
+      AND ur.role IN ('admin', 'md', 'principal')
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.haversine_distance_meters(
+  lat1 NUMERIC, lng1 NUMERIC, lat2 NUMERIC, lng2 NUMERIC
+)
+RETURNS NUMERIC
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  r CONSTANT NUMERIC := 6371000;
+  dlat NUMERIC;
+  dlng NUMERIC;
+  a NUMERIC;
+BEGIN
+  dlat := RADIANS(lat2 - lat1);
+  dlng := RADIANS(lng2 - lng1);
+  a := SIN(dlat / 2)^2 + COS(RADIANS(lat1)) * COS(RADIANS(lat2)) * SIN(dlng / 2)^2;
+  RETURN ROUND(r * 2 * ATAN2(SQRT(a), SQRT(1 - a)), 2);
+END;
+$$;
+
+-- Rotate QR Token every 7s (12s expiry with 5s network grace)
+CREATE OR REPLACE FUNCTION public.rotate_qr_token(p_session_id UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_session public.attendance_sessions%ROWTYPE;
+  v_new_token VARCHAR(128);
+  v_expires TIMESTAMPTZ;
+BEGIN
+  SELECT * INTO v_session FROM public.attendance_sessions WHERE id = p_session_id;
+  IF NOT FOUND OR NOT v_session.is_active THEN
+    RAISE EXCEPTION 'Attendance session is closed or invalid';
+  END IF;
+
+  IF v_session.faculty_user_id <> auth.uid() AND NOT public.is_staff_executive() THEN
+    RAISE EXCEPTION 'Unauthorized: only the session owner can rotate QR tokens';
+  END IF;
+
+  v_new_token := encode(gen_random_bytes(16), 'hex');
+  v_expires := NOW() + INTERVAL '12 seconds';
+
+  INSERT INTO public.attendance_session_secrets (session_id, current_token, token_expires_at, rotation_count)
+  VALUES (p_session_id, v_new_token, v_expires, 1)
+  ON CONFLICT (session_id) DO UPDATE
+    SET previous_token = public.attendance_session_secrets.current_token,
+        current_token = EXCLUDED.current_token,
+        token_expires_at = EXCLUDED.token_expires_at,
+        rotation_count = public.attendance_session_secrets.rotation_count + 1,
+        updated_at = NOW();
+
+  RETURN jsonb_build_object(
+    'session_id', p_session_id,
+    'token', v_new_token,
+    'expires_at', v_expires
+  );
+END;
+$$;
+
+-- Mark QR + GPS + Device-Locked Attendance
+CREATE OR REPLACE FUNCTION public.mark_qr_attendance(
+  p_session_id UUID,
+  p_token VARCHAR(128),
+  p_lat NUMERIC,
+  p_lng NUMERIC,
+  p_device_id VARCHAR(255)
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_session public.attendance_sessions%ROWTYPE;
+  v_secret public.attendance_session_secrets%ROWTYPE;
+  v_student public.student_profiles%ROWTYPE;
+  v_bound_device VARCHAR(255);
+  v_distance NUMERIC;
+  v_zone_id UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  SELECT * INTO v_student FROM public.student_profiles WHERE user_id = v_uid;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Only enrolled students can scan classroom QR attendance';
+  END IF;
+
+  SELECT * INTO v_session FROM public.attendance_sessions WHERE id = p_session_id;
+  IF NOT FOUND OR NOT v_session.is_active THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Attendance session has ended or is invalid');
+  END IF;
+
+  IF v_student.class_id IS DISTINCT FROM v_session.class_id THEN
+    RETURN jsonb_build_object('success', false, 'error', 'You are not enrolled in this session class');
+  END IF;
+
+  SELECT * INTO v_secret FROM public.attendance_session_secrets WHERE session_id = p_session_id;
+  IF NOT FOUND OR v_secret.token_expires_at < NOW() OR (v_secret.current_token <> p_token AND v_secret.previous_token IS DISTINCT FROM p_token) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'QR code expired or invalid — please scan the live screen');
+  END IF;
+
+  v_distance := public.haversine_distance_meters(v_session.origin_lat, v_session.origin_lng, p_lat, p_lng);
+  IF v_distance > v_session.max_radius_meters THEN
+    RETURN jsonb_build_object(
+      'success', false,
+      'error', format('Outside classroom proximity (%sm > allowed %sm)', v_distance, v_session.max_radius_meters)
+    );
+  END IF;
+
+  SELECT bound_device_id INTO v_bound_device FROM public.profiles WHERE id = v_uid;
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE bound_device_id = p_device_id AND id <> v_uid) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Anti-proxy block: this device is already bound to another student account');
+  END IF;
+  IF v_bound_device IS NULL THEN
+    UPDATE public.profiles SET bound_device_id = p_device_id, device_bound_at = NOW() WHERE id = v_uid;
+  ELSIF v_bound_device <> p_device_id THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Device mismatch: ask Admin to reset your bound device ID');
+  END IF;
+
+  INSERT INTO public.attendance_records (session_id, student_user_id, status, marked_via, device_id, student_lat, student_lng, distance_meters)
+  VALUES (p_session_id, v_uid, 'present', 'qr_gps', p_device_id, p_lat, p_lng, v_distance);
+
+  -- Automatically update Campus Zone presence
+  SELECT id INTO v_zone_id FROM public.campus_zones WHERE code = 'ACADEMIC_BLOCK' LIMIT 1;
+  INSERT INTO public.student_zone_presence (student_user_id, zone_id, presence_date, on_campus, source, updated_at)
+  VALUES (v_uid, v_zone_id, (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE, TRUE, 'qr_scan', NOW())
+  ON CONFLICT (student_user_id) DO UPDATE
+    SET zone_id = EXCLUDED.zone_id, presence_date = EXCLUDED.presence_date,
+        on_campus = TRUE, source = 'qr_scan', updated_at = NOW();
+
+  RETURN jsonb_build_object('success', true, 'distance_meters', v_distance);
+EXCEPTION
+  WHEN unique_violation THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Attendance already marked for this session or device');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_reset_device_id(p_student_user_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT public.has_role('admin') AND NOT public.is_staff_executive() THEN
+    RAISE EXCEPTION 'Only Admin / Executive staff may reset a bound device ID';
+  END IF;
+  UPDATE public.profiles SET bound_device_id = NULL, device_bound_at = NULL WHERE id = p_student_user_id;
+END;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 9. VIEWS & ROW-LEVEL SECURITY (RLS)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW public.v_student_effective_attendance AS
+SELECT
+  sp.user_id AS student_user_id,
+  s.id AS subject_id,
+  s.code AS subject_code,
+  s.name AS subject_name,
+  COUNT(DISTINCT asess.id) AS total_sessions,
+  COUNT(DISTINCT CASE WHEN ar.status IN ('present', 'late') THEN ar.id END) AS regular_present,
+  COALESCE((
+    SELECT SUM(ba.lectures_added)
+    FROM public.bonus_attendance ba
+    WHERE ba.student_user_id = sp.user_id AND ba.subject_id = s.id
+  ), 0) AS bonus_lectures,
+  CASE
+    WHEN COUNT(DISTINCT asess.id) = 0 THEN 100.0
+    ELSE ROUND(
+      LEAST(100.0,
+        ((COUNT(DISTINCT CASE WHEN ar.status IN ('present', 'late') THEN ar.id END) +
+          COALESCE((SELECT SUM(ba.lectures_added) FROM public.bonus_attendance ba WHERE ba.student_user_id = sp.user_id AND ba.subject_id = s.id), 0)
+        )::NUMERIC / COUNT(DISTINCT asess.id)::NUMERIC) * 100.0
+      ), 1
+    )
+  END AS effective_percentage
+FROM public.student_profiles sp
+JOIN public.subjects s ON s.semester = sp.semester AND s.department_id = sp.department_id
+LEFT JOIN public.attendance_sessions asess ON asess.subject_id = s.id AND asess.class_id = sp.class_id
+LEFT JOIN public.attendance_records ar ON ar.session_id = asess.id AND ar.student_user_id = sp.user_id
+GROUP BY sp.user_id, s.id, s.code, s.name;
+
+-- Enable RLS across all sensitive tables
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.teacher_subjects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.attendance ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.academic_records ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.sessional_results ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.class_tests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.timetable ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.syllabus ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.syllabus_progress ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.pyqs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.achievements ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.leave_requests ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.doubts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.doubt_messages ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.calendar_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.notices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.campus_locations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.college_social_links ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attendance_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attendance_session_secrets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attendance_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.bonus_attendance ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.hostel_attendance ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.hostel_outpasses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gate_passes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.leave_applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_zone_presence ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.faculty_daily_presence ENABLE ROW LEVEL SECURITY;
 
--- Helper function to get role of current authenticated user
-CREATE OR REPLACE FUNCTION public.current_user_role()
-RETURNS VARCHAR AS $$
-    SELECT role FROM public.profiles WHERE auth_user_id = auth.uid() LIMIT 1;
-$$ LANGUAGE SQL STABLE SECURITY DEFINER;
+-- Profiles & Roles
+CREATE POLICY "profiles_self_or_staff" ON public.profiles
+  FOR SELECT USING (id = auth.uid() OR public.is_staff_executive() OR public.has_role('faculty') OR public.has_role('hod'));
 
--- Master tables: Admin full manage, public read for verification lookup
-CREATE POLICY "Public verification read on students_master" 
-    ON public.students_master FOR SELECT USING (true);
-CREATE POLICY "Admin full manage on students_master" 
-    ON public.students_master FOR ALL USING (public.current_user_role() = 'admin');
+CREATE POLICY "user_roles_self_or_admin" ON public.user_roles
+  FOR SELECT USING (user_id = auth.uid() OR public.is_staff_executive());
 
-CREATE POLICY "Public verification read on teachers_master" 
-    ON public.teachers_master FOR SELECT USING (true);
-CREATE POLICY "Admin full manage on teachers_master" 
-    ON public.teachers_master FOR ALL USING (public.current_user_role() = 'admin');
+-- Secrets: STRICT DENY ALL for clients
+CREATE POLICY "secrets_deny_all" ON public.attendance_session_secrets
+  FOR ALL USING (FALSE) WITH CHECK (FALSE);
 
--- Profiles: user can see own; teachers/HOD/admins can view student profiles
-CREATE POLICY "User view own profile" 
-    ON public.profiles FOR SELECT 
-    USING (auth_user_id = auth.uid() OR public.current_user_role() IN ('admin', 'teacher', 'hod'));
-CREATE POLICY "User update own profile" 
-    ON public.profiles FOR UPDATE USING (auth_user_id = auth.uid());
-CREATE POLICY "Signup profile creation" 
-    ON public.profiles FOR INSERT WITH CHECK (true);
+-- Strict Hostel Warden Isolation (Boys vs Girls)
+CREATE POLICY "warden_hostel_attendance_isolation" ON public.hostel_attendance
+  FOR ALL USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('warden', NULL, NULL, hostel_id)
+  );
 
--- Attendance: Student reads ONLY own; Teacher/HOD/Admin can view and mark
-CREATE POLICY "Student read own attendance"
-    ON public.attendance FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('teacher', 'hod', 'admin')
-    );
-CREATE POLICY "Teacher HOD Admin manage attendance"
-    ON public.attendance FOR ALL
-    USING (public.current_user_role() IN ('teacher', 'hod', 'admin'));
+CREATE POLICY "warden_hostel_outpass_isolation" ON public.hostel_outpasses
+  FOR ALL USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('security_guard')
+    OR public.has_role('warden', NULL, NULL, hostel_id)
+  );
 
--- Academic & Sessional Results: Student reads ONLY own
-CREATE POLICY "Student read own academic records"
-    ON public.academic_records FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('admin', 'hod', 'teacher')
-    );
-CREATE POLICY "Admin HOD manage academic records"
-    ON public.academic_records FOR ALL
-    USING (public.current_user_role() IN ('admin', 'hod'));
+-- Anonymous complaint privacy: only non-anonymous authors or staff can read
+CREATE POLICY "complaints_scoped_read" ON public.complaints
+  FOR SELECT USING (
+    (is_anonymous = FALSE AND submitted_by = auth.uid())
+    OR public.is_staff_executive()
+    OR public.has_role('hod')
+  );
 
-CREATE POLICY "Student read own sessional results"
-    ON public.sessional_results FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('teacher', 'hod', 'admin')
-    );
-CREATE POLICY "Teacher HOD Admin manage sessional results"
-    ON public.sessional_results FOR ALL
-    USING (public.current_user_role() IN ('teacher', 'hod', 'admin'));
+CREATE POLICY "complaints_authenticated_insert" ON public.complaints
+  FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
 
--- ACHIEVEMENTS: Student can ONLY read own achievements. Only authorized HOD/Admin can INSERT/UPDATE/DELETE.
-CREATE POLICY "Student view own achievements"
-    ON public.achievements FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('hod', 'teacher', 'admin')
-    );
-CREATE POLICY "Only HOD and Admin manage achievements"
-    ON public.achievements FOR ALL
-    USING (public.current_user_role() IN ('hod', 'admin'));
+-- Student profiles: self, linked parent, or authorized institutional staff
+CREATE POLICY "student_profiles_scoped_read" ON public.student_profiles
+  FOR SELECT USING (
+    user_id = auth.uid()
+    OR parent_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+    OR public.has_role('warden', NULL, NULL, hostel_id)
+  );
 
--- LEAVE REQUESTS: Student can view and create own; Teacher/HOD can review and approve
-CREATE POLICY "Student leave read own"
-    ON public.leave_requests FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('teacher', 'hod', 'admin')
-    );
-CREATE POLICY "Student leave create own"
-    ON public.leave_requests FOR INSERT
-    WITH CHECK (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-    );
-CREATE POLICY "Faculty HOD review leaves"
-    ON public.leave_requests FOR UPDATE
-    USING (public.current_user_role() IN ('teacher', 'hod', 'admin'));
+-- Attendance sessions: students of class or faculty/executive staff
+CREATE POLICY "attendance_sessions_read" ON public.attendance_sessions
+  FOR SELECT USING (
+    public.is_staff_executive()
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+    OR EXISTS (
+      SELECT 1 FROM public.student_profiles sp
+      WHERE sp.user_id = auth.uid() AND sp.class_id = attendance_sessions.class_id
+    )
+  );
 
--- COMPLAINTS: Strictly confidential! Student sees only their own; other students can NEVER see. HOD & Admin can view & respond.
-CREATE POLICY "Student read own complaints"
-    ON public.complaints FOR SELECT
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('hod', 'admin')
-    );
-CREATE POLICY "Student submit own complaint"
-    ON public.complaints FOR INSERT
-    WITH CHECK (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-    );
-CREATE POLICY "HOD Admin manage complaints"
-    ON public.complaints FOR UPDATE
-    USING (public.current_user_role() IN ('hod', 'admin'));
+CREATE POLICY "attendance_sessions_faculty_write" ON public.attendance_sessions
+  FOR ALL USING (
+    faculty_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('hod')
+  );
 
--- DOUBTS: Student sees own doubts; assigned teacher & HOD see relevant doubts
-CREATE POLICY "Doubt participants access"
-    ON public.doubts FOR ALL
-    USING (
-        student_id IN (SELECT student_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR teacher_id IN (SELECT teacher_id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR public.current_user_role() IN ('admin', 'hod')
-    );
-CREATE POLICY "Doubt messages access"
-    ON public.doubt_messages FOR ALL
-    USING (
-        doubt_id IN (SELECT id FROM public.doubts)
-    );
+-- Attendance records: self, parent, or faculty/executive
+CREATE POLICY "attendance_records_read" ON public.attendance_records
+  FOR SELECT USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+    OR EXISTS (
+      SELECT 1 FROM public.student_profiles sp
+      WHERE sp.user_id = attendance_records.student_user_id AND sp.parent_user_id = auth.uid()
+    )
+  );
 
--- NOTIFICATIONS: User can ONLY read and update own notifications
-CREATE POLICY "User read own notifications"
-    ON public.notifications FOR SELECT
-    USING (
-        recipient_user_id IN (SELECT id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR recipient_user_id = auth.uid()
-        OR user_id IN (SELECT id FROM public.profiles WHERE auth_user_id = auth.uid())
-    );
-CREATE POLICY "User update own notifications read status"
-    ON public.notifications FOR UPDATE
-    USING (
-        recipient_user_id IN (SELECT id FROM public.profiles WHERE auth_user_id = auth.uid())
-        OR recipient_user_id = auth.uid()
-    );
+CREATE POLICY "attendance_records_faculty_write" ON public.attendance_records
+  FOR INSERT WITH CHECK (
+    public.is_staff_executive() OR public.has_role('faculty') OR public.has_role('hod') OR public.has_role('class_incharge')
+  );
 
--- Reference Tables: Public read for authenticated users; managed by Admin/Faculty
-CREATE POLICY "Read departments" ON public.departments FOR SELECT USING (true);
-CREATE POLICY "Read branches" ON public.branches FOR SELECT USING (true);
-CREATE POLICY "Read semesters" ON public.semesters FOR SELECT USING (true);
-CREATE POLICY "Read sections" ON public.sections FOR SELECT USING (true);
-CREATE POLICY "Read subjects" ON public.subjects FOR SELECT USING (true);
-CREATE POLICY "Read teacher_subjects" ON public.teacher_subjects FOR SELECT USING (true);
-CREATE POLICY "Read class_tests" ON public.class_tests FOR SELECT USING (true);
-CREATE POLICY "Read timetable" ON public.timetable FOR SELECT USING (true);
-CREATE POLICY "Read syllabus" ON public.syllabus FOR SELECT USING (true);
-CREATE POLICY "Read syllabus_progress" ON public.syllabus_progress FOR SELECT USING (true);
-CREATE POLICY "Read pyqs" ON public.pyqs FOR SELECT USING (true);
-CREATE POLICY "Read calendar" ON public.calendar_events FOR SELECT USING (true);
-CREATE POLICY "Read notices" ON public.notices FOR SELECT USING (true);
-CREATE POLICY "Read campus_locations" ON public.campus_locations FOR SELECT USING (true);
-CREATE POLICY "Read college_social_links" ON public.college_social_links FOR SELECT USING (true);
+-- Bonus attendance: readable by student/parent/staff, writable only by faculty/HOD/class_incharge/exec
+CREATE POLICY "bonus_attendance_read" ON public.bonus_attendance
+  FOR SELECT USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+    OR EXISTS (
+      SELECT 1 FROM public.student_profiles sp
+      WHERE sp.user_id = bonus_attendance.student_user_id AND sp.parent_user_id = auth.uid()
+    )
+  );
 
--- Admin manage reference tables
-CREATE POLICY "Admin manage departments" ON public.departments FOR ALL USING (public.current_user_role() = 'admin');
-CREATE POLICY "Admin manage branches" ON public.branches FOR ALL USING (public.current_user_role() = 'admin');
-CREATE POLICY "Admin manage subjects" ON public.subjects FOR ALL USING (public.current_user_role() = 'admin');
-CREATE POLICY "Admin manage timetable" ON public.timetable FOR ALL USING (public.current_user_role() IN ('admin', 'hod'));
-CREATE POLICY "Admin manage notices" ON public.notices FOR ALL USING (public.current_user_role() IN ('admin', 'hod'));
+CREATE POLICY "bonus_attendance_faculty_write" ON public.bonus_attendance
+  FOR ALL USING (
+    public.is_staff_executive() OR public.has_role('faculty') OR public.has_role('hod') OR public.has_role('class_incharge')
+  );
 
--- Storage Buckets Setup
-INSERT INTO storage.buckets (id, name, public) 
-VALUES 
-    ('documents', 'documents', true),
-    ('certificates', 'certificates', true),
-    ('syllabus', 'syllabus', true),
-    ('pyqs', 'pyqs', true)
-ON CONFLICT (id) DO NOTHING;
+-- Gate passes: student own, security guard, faculty/HOD/class_incharge/exec
+CREATE POLICY "gate_passes_scoped" ON public.gate_passes
+  FOR ALL USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('security_guard')
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+  );
+
+-- Leave applications: student own, parent read, faculty/HOD/class_incharge/exec
+CREATE POLICY "leave_applications_scoped" ON public.leave_applications
+  FOR ALL USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('faculty')
+    OR public.has_role('hod')
+    OR public.has_role('class_incharge')
+  );
+
+-- Campus zone presence & faculty daily presence for live MD Command Center
+CREATE POLICY "student_zone_presence_scoped" ON public.student_zone_presence
+  FOR ALL USING (
+    student_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('hod')
+    OR public.has_role('faculty')
+  );
+
+CREATE POLICY "faculty_daily_presence_scoped" ON public.faculty_daily_presence
+  FOR ALL USING (
+    faculty_user_id = auth.uid()
+    OR public.is_staff_executive()
+    OR public.has_role('hod')
+  );
+
+-- Enable Supabase Realtime for live command center & canteen queues
+ALTER PUBLICATION supabase_realtime ADD TABLE public.student_zone_presence;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.faculty_daily_presence;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.canteen_orders;

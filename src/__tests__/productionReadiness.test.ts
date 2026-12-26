@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { paginateArray, toSupabaseRange } from '@/lib/pagination';
+import {
+  CircuitBreaker,
+  IdempotencyStore,
+  SlidingWindowRateLimiter,
+  TimeoutError,
+  createIdempotencyKey,
+  createTraceparent,
+  getLatencyPercentiles,
+  logger,
+  withTimeout,
+} from '@/lib/resilience';
+import { campusService } from '@/services/campusService';
+
+describe('Production hardening & scale primitives', () => {
+  beforeEach(() => {
+    campusService.resetDemoStore();
+  });
+
+  it('paginates arrays accurately and calculates inclusive Supabase ranges', () => {
+    const source = Array.from({ length: 14 }, (_, i) => `item-${i + 1}`);
+    const page2 = paginateArray(source, 2, 5);
+    expect(page2.items).toEqual(['item-6', 'item-7', 'item-8', 'item-9', 'item-10']);
+    expect(page2.page).toBe(2);
+    expect(page2.totalPages).toBe(3);
+    expect(page2.hasPrev).toBe(true);
+    expect(page2.hasNext).toBe(true);
+
+    const clamped = paginateArray(source, 99, 5);
+    expect(clamped.page).toBe(3);
+    expect(clamped.items).toHaveLength(4);
+
+    expect(toSupabaseRange(1, 10)).toEqual({ from: 0, to: 9 });
+    expect(toSupabaseRange(3, 12)).toEqual({ from: 24, to: 35 });
+  });
+
+  it('transitions CircuitBreaker CLOSED -> OPEN -> HALF_OPEN -> CLOSED', async () => {
+    let now = 1000;
+    const breaker = new CircuitBreaker(2, 5000, () => now);
+    expect(breaker.getState()).toBe('CLOSED');
+
+    await expect(breaker.execute(() => Promise.reject(new Error('fail-1')))).rejects.toThrow('fail-1');
+    expect(breaker.getState()).toBe('CLOSED');
+
+    await expect(breaker.execute(() => Promise.reject(new Error('fail-2')))).rejects.toThrow('fail-2');
+    expect(breaker.getState()).toBe('OPEN');
+
+    // Open breaker short-circuits with fallback
+    const fallbackVal = await breaker.execute(
+      () => Promise.resolve('should-not-run'),
+      () => 'cached-fallback'
+    );
+    expect(fallbackVal).toBe('cached-fallback');
+
+    // After cooldown it probes via HALF_OPEN and recovers on success
+    now = 6500;
+    expect(breaker.getState()).toBe('HALF_OPEN');
+    const recovered = await breaker.execute(() => Promise.resolve('upstream-ok'));
+    expect(recovered).toBe('upstream-ok');
+    expect(breaker.getState()).toBe('CLOSED');
+  });
+
+  it('rejects hanging promises via withTimeout with TimeoutError', async () => {
+    const neverResolves = new Promise<string>(() => {});
+    await expect(withTimeout(neverResolves, 25, 'slow_query')).rejects.toBeInstanceOf(TimeoutError);
+    await expect(withTimeout(Promise.resolve('fast'), 200, 'fast_query')).resolves.toBe('fast');
+  });
+
+  it('deduplicates repeated operations using IdempotencyStore and keys', () => {
+    const store = new IdempotencyStore();
+    const key = createIdempotencyKey('payment');
+    let executions = 0;
+
+    const first = store.runOnce(key, () => {
+      executions += 1;
+      return 'RCP-101';
+    });
+    const replay = store.runOnce(key, () => {
+      executions += 1;
+      return 'RCP-102';
+    });
+
+    expect(first).toEqual({ deduplicated: false, result: 'RCP-101' });
+    expect(replay).toEqual({ deduplicated: true, result: 'RCP-101' });
+    expect(executions).toBe(1);
+  });
+
+  it('enforces sliding-window rate limits per client key', () => {
+    let now = 0;
+    const limiter = new SlidingWindowRateLimiter(2, 1000, () => now);
+    expect(limiter.allow('ip-1').allowed).toBe(true);
+    expect(limiter.allow('ip-1').allowed).toBe(true);
+
+    const blocked = limiter.allow('ip-1');
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterMs).toBe(1000);
+
+    // Other clients remain unaffected
+    expect(limiter.allow('ip-2').allowed).toBe(true);
+
+    // Window slides forward cleanly
+    now = 1001;
+    expect(limiter.allow('ip-1').allowed).toBe(true);
+  });
+
+  it('computes p50/p95/p99 latency percentiles, W3C traceparent, and redacts log secrets', () => {
+    const stats = getLatencyPercentiles([10, 20, 30, 40, 50, 60, 70, 80, 90, 500]);
+    expect(stats.count).toBe(10);
+    expect(stats.p50).toBe(50);
+    expect(stats.p95).toBe(500);
+    expect(stats.p99).toBe(500);
+
+    const trace = createTraceparent();
+    expect(trace.header).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+
+    const entry = logger.warn(
+      'auth.test',
+      { userId: 'u-1', password: 'secret-value', apiKey: 'sk-live', token: 'jwt-123' },
+      trace.traceId
+    );
+    expect(entry.meta?.userId).toBe('u-1');
+    expect(entry.meta?.password).toBe('[REDACTED]');
+    expect(entry.meta?.apiKey).toBe('[REDACTED]');
+    expect(entry.meta?.token).toBe('[REDACTED]');
+  });
+
+  it('batches attendance summaries cleanly and deduplicates canteen orders by idempotencyKey', () => {
+    const students = campusService.getDemoAccounts().filter((a) => a.studentProfile);
+    const ids = students.map((s) => s.id);
+    const map = campusService.getAttendanceSummaryMap(ids);
+    for (const id of ids) {
+      expect(Array.isArray(map[id])).toBe(true);
+    }
+
+    const initialCount = campusService.getSnapshot().canteenOrders.length;
+    const idemKey = createIdempotencyKey('canteen_test');
+    const orderA = campusService.placeCanteenOrder({
+      userId: 'usr-std-aditya',
+      customerName: 'Aditya',
+      recessSlot: '11:00 AM - 11:20 AM',
+      items: [{ itemId: 'cm-1', name: 'Masala Chai', qty: 2, priceInr: 15 }],
+      idempotencyKey: idemKey,
+    });
+    const orderB = campusService.placeCanteenOrder({
+      userId: 'usr-std-aditya',
+      customerName: 'Aditya',
+      recessSlot: '11:00 AM - 11:20 AM',
+      items: [{ itemId: 'cm-1', name: 'Masala Chai', qty: 2, priceInr: 15 }],
+      idempotencyKey: idemKey,
+    });
+
+    expect(orderB.tokenCode).toBe(orderA.tokenCode);
+    expect(campusService.getSnapshot().canteenOrders.length).toBe(initialCount + 1);
+  });
+});
