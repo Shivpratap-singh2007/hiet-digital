@@ -45,96 +45,99 @@
   }
 }
 
-/* Eye-friendly Dark Mode (toggled via .dark on <html>; Light stays default) */
+/* -------------------------------------------------------------------------- */
+/* True Neutral Charcoal Dark Mode (High Contrast, Zero Muddy Blue Stacking)  */
+/* Layer 0 Canvas: #090B10 | Layer 1 Cards: #121620 | Layer 2 Tiles: #1A202E  */
+/* -------------------------------------------------------------------------- */
 html.dark {
   color-scheme: dark;
 }
 
 html.dark,
 html.dark body {
-  background-color: #090D16;
-  color: #F1F5F9;
+  background-color: #090B10;
+  color: #F8FAFC;
 }
 
 /* Keep QR codes & white-on-navy brand marks crisp pure white even in dark mode */
 html.dark .keep-light {
   background-color: #FFFFFF !important;
-  color: #0A192F !important;
+  color: #090B10 !important;
   border-color: #FFFFFF !important;
 }
 html.dark .keep-light .text-\[\#0A192F\],
 html.dark .keep-light .text-\[\#090D16\] {
-  color: #0A192F !important;
+  color: #090B10 !important;
 }
 html.dark .keep-light .bg-\[\#F8FAFC\] {
   background-color: #F1F5F9 !important;
 }
 html.dark .keep-light.hover\:bg-slate-100:hover {
-  background-color: #F1F5F9 !important;
-  color: #0A192F !important;
+  background-color: #E2E8F0 !important;
+  color: #090B10 !important;
 }
 
-/* Canvas & card surfaces */
+/* Layer 0: Deep matte obsidian canvas & desktop sidebar */
 html.dark .bg-\[\#F8FAFC\] {
-  background-color: #0B1220 !important;
+  background-color: #090B10 !important;
+}
+html.dark aside.bg-\[\#0A192F\],
+html.dark header.bg-\[\#0A192F\] {
+  background-color: #0C0F16 !important;
+  border-color: #232A3B !important;
+}
+html.dark nav[aria-label="Primary Campus Navigation"] {
+  background-color: #0F131C !important;
+  border-top-color: #232A3B !important;
 }
 
+/* Layer 1: Elevated dark slate cards, modals, and bottom sheets */
 html.dark .bg-white {
-  background-color: #0F1B2E !important;
+  background-color: #121620 !important;
+}
+
+/* Layer 2: Nested stat tiles & wells INSIDE cards MUST be LIGHTER than Layer 1 */
+html.dark .bg-white .bg-\[\#F8FAFC\],
+html.dark .rounded-3xl .bg-\[\#F8FAFC\],
+html.dark .rounded-2xl .bg-\[\#F8FAFC\],
+html.dark .bg-white .bg-slate-50 {
+  background-color: #1A202E !important;
+  border-color: #2A3347 !important;
 }
 
 html.dark .bg-slate-100,
 html.dark .bg-slate-200,
 html.dark .bg-slate-200\/80 {
-  background-color: #1E2D45 !important;
+  background-color: #1F2636 !important;
 }
 
 html.dark .bg-slate-300 {
-  background-color: #334155 !important;
+  background-color: #364156 !important;
 }
 
-/* Borders & dividers */
+/* Crisp structural borders */
 html.dark .border-\[\#E2E8F0\],
 html.dark .border-slate-200,
 html.dark .border-slate-100 {
-  border-color: #1E2D45 !important;
+  border-color: #232A3B !important;
 }
 
 html.dark .border-slate-300 {
-  border-color: #334155 !important;
+  border-color: #364156 !important;
 }
 
 html.dark .border-\[\#0A192F\] {
-  border-color: #60A5FA !important;
+  border-color: #F8FAFC !important;
 }
 
-/* Typography contrast */
+/* High-Contrast Typography */
 html.dark .text-\[\#090D16\] {
   color: #F8FAFC !important;
 }
 
-/* Desktop responsive overrides strictly scoped to >= 1024px so mobile navy header stays untouched */
-@media (min-width: 1024px) {
-  html.dark .lg\:bg-white {
-    background-color: #0F1B2E !important;
-  }
-  html.dark .lg\:bg-\[\#F8FAFC\] {
-    background-color: #0B1220 !important;
-  }
-  html.dark .lg\:border-\[\#E2E8F0\] {
-    border-color: #1E2D45 !important;
-  }
-  html.dark .lg\:text-\[\#090D16\] {
-    color: #F8FAFC !important;
-  }
-  html.dark .lg\:hover\:bg-slate-100:hover {
-    background-color: #172A46 !important;
-  }
-}
-
 html.dark .text-\[\#0A192F\],
 html.dark .text-\[\#172A46\] {
-  color: #93C5FD !important;
+  color: #E2E8F0 !important;
 }
 
 html.dark .text-\[\#334155\] {
@@ -143,7 +146,50 @@ html.dark .text-\[\#334155\] {
 
 html.dark .text-\[\#475569\],
 html.dark .text-slate-500 {
-  color: #94A3B8 !important;
+  color: #A1AEBF !important;
+}
+
+/* Primary & Dark CTA Buttons: Crisp Pure White with Obsidian Ink */
+html.dark button[data-btn-variant="primary"],
+html.dark button[data-btn-variant="dark"] {
+  background-color: #FFFFFF !important;
+  color: #090B10 !important;
+  border-color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+html.dark button[data-btn-variant="primary"]:hover,
+html.dark button[data-btn-variant="dark"]:hover {
+  background-color: #E2E8F0 !important;
+}
+
+/* Secondary / Outline Buttons */
+html.dark button[data-btn-variant="outline"] {
+  background-color: #1A202E !important;
+  color: #F1F5F9 !important;
+  border-color: #2E384E !important;
+}
+html.dark button[data-btn-variant="outline"]:hover {
+  background-color: #232B3D !important;
+  border-color: #475569 !important;
+}
+
+/* Desktop responsive overrides strictly scoped to >= 1024px */
+@media (min-width: 1024px) {
+  html.dark .lg\:bg-white {
+    background-color: #0F131C !important;
+  }
+  html.dark .lg\:bg-\[\#F8FAFC\] {
+    background-color: #1A202E !important;
+  }
+  html.dark .lg\:border-\[\#E2E8F0\] {
+    border-color: #232A3B !important;
+  }
+  html.dark .lg\:text-\[\#090D16\] {
+    color: #F8FAFC !important;
+  }
+  html.dark .lg\:hover\:bg-slate-100:hover {
+    background-color: #232B3D !important;
+  }
 }
 
 /* Semantic soft alert banners & badges (readable low-glare tints) */
@@ -186,12 +232,12 @@ html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-slate-100\/80:hover,
 html.dark .hover\:bg-slate-200\/70:hover,
 html.dark .hover\:bg-white:hover {
-  background-color: #172A46 !important;
+  background-color: #1F2636 !important;
 }
 
 html.dark .hover\:border-\[\#0A192F\]:hover,
 html.dark .hover\:border-\[\#172A46\]:hover {
-  border-color: #60A5FA !important;
+  border-color: #475569 !important;
 }
 
 html.dark .hover\:text-\[\#090D16\]:hover,
@@ -200,31 +246,31 @@ html.dark .group:hover .group-hover\:text-\[\#0A192F\] {
 }
 
 html.dark *:focus-visible {
-  outline-color: #60A5FA;
+  outline-color: #E2E8F0;
 }
 
-/* Form controls */
+/* Form controls (Layer 2 elevated surface) */
 html.dark input,
 html.dark select,
 html.dark textarea {
-  background-color: #0A1628 !important;
-  color: #F1F5F9 !important;
-  border-color: #263B59 !important;
+  background-color: #1A202E !important;
+  color: #F8FAFC !important;
+  border-color: #2A3347 !important;
 }
 
 html.dark input::placeholder,
 html.dark textarea::placeholder {
-  color: #64748B !important;
+  color: #6B788E !important;
 }
 
 /* Subtle dark elevation & scrollbar */
 html.dark .shadow-sm {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.28);
 }
 
 @media (min-width: 1024px) {
   html.dark ::-webkit-scrollbar-thumb {
-    background: #334155;
+    background: #2A3347;
   }
   html.dark ::-webkit-scrollbar-thumb:hover {
     background: #475569;

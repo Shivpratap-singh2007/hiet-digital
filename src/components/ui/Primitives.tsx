@@ -49,6 +49,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      data-btn-variant={variant}
       onClick={handleClick}
       className={cn(
         'inline-flex items-center justify-center gap-2 font-bold transition-all active:scale-[0.96] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3B66] focus-visible:ring-offset-1',

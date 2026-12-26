@@ -88,7 +88,8 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
       wide: true,
       icon: Activity,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Badge tone="safe">
               <Radio className="w-3.5 h-3.5 animate-pulse" /> Live Realtime Pulse
@@ -125,6 +126,7 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
               </div>
             </div>
           </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <Button type="button" variant="primary" className="h-12 rounded-2xl" onClick={() => ctx.goToSlide(1)}>
@@ -151,7 +153,8 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
       wide: true,
       icon: MapPin,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#090D16]">
               Live Campus Zone Presence
@@ -170,10 +173,11 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
               );
             })}
           </div>
+          </div>
           <Button
             type="button"
             variant="outline"
-            className="w-full h-11 rounded-2xl"
+            className="w-full h-12 rounded-2xl"
             onClick={() => ctx.openModuleSheet('/app/command-center', 'Zone Occupant Inspector')}
           >
             Inspect Occupants by Zone
@@ -190,7 +194,8 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
       wide: true,
       icon: BarChart3,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl sm:text-2xl font-extrabold text-[#090D16] tracking-tight">
               Department-Wise Attendance
@@ -213,10 +218,11 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
               </div>
             ))}
           </div>
+          </div>
           <Button
             type="button"
             variant="primary"
-            className="w-full h-11 rounded-2xl"
+            className="w-full h-12 rounded-2xl"
             onClick={() => ctx.openModuleSheet('/app/risk-compliance', 'Institutional Compliance Drill-Down')}
           >
             Drill Down Compliance Roster
@@ -232,7 +238,8 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
       tone: 'white',
       icon: Megaphone,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <Badge tone="navy">{isPrincipal ? 'Principal Governance' : 'MD Executive Office'}</Badge>
           <div className="rounded-3xl bg-white border border-[#E2E8F0] shadow-sm p-5 space-y-2">
             <h2 className="text-2xl font-extrabold tracking-tight text-[#090D16]">
@@ -241,6 +248,7 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
             <p className="text-xs text-[#475569]">
               Publish official signed institutional notices or export live semester attendance reports.
             </p>
+          </div>
           </div>
           <div className="space-y-2.5">
             <Button

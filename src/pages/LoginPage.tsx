@@ -155,12 +155,12 @@ export const LoginPage: React.FC = () => {
                 <p className="text-[11px] text-slate-300">{APP_META.location}</p>
               </div>
             </div>
-            <Badge tone={isSupabaseConfigured ? 'safe' : 'pending'}>
+            <Badge tone="navy">
               {isSupabaseConfigured
                 ? isDemoAllowed
-                  ? 'Live Env + Demo'
+                  ? 'Connected + Demo'
                   : 'Production Live'
-                : 'Demo Seed Mode'}
+                : 'Preview Mode'}
             </Badge>
           </div>
 
@@ -179,7 +179,7 @@ export const LoginPage: React.FC = () => {
 
           <div className="hidden lg:grid mt-7 grid-cols-2 gap-2.5 text-xs">
             {[
-              { icon: QrCode, title: '7s Anti-Proxy QR', desc: 'Haversine GPS + Single Device Lock' },
+              { icon: QrCode, title: '7s Anti-Proxy QR', desc: 'GPS proximity + Single Device Lock' },
               { icon: Layers, title: 'Multi-Role Switcher', desc: 'Instant role scopes without relogin' },
               { icon: Lock, title: 'Strict Hostel Privacy', desc: 'Day scholar & Boys/Girls isolation' },
               { icon: ShieldCheck, title: 'MD Command Center', desc: 'Realtime campus & faculty presence' },

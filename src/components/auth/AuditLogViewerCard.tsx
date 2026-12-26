@@ -70,7 +70,7 @@ export const AuditLogViewerCard: React.FC = () => {
       res.valid ? 'Audit Chain Intact' : 'Tampering Detected',
       res.valid
         ? `All ${res.checked_rows} SHA-256 chained rows verified.`
-        : 'Hash mismatch detected in audit_logs!',
+        : 'Activity log integrity check found a mismatch!',
       res.valid ? 'success' : 'error'
     );
   };
@@ -113,7 +113,7 @@ export const AuditLogViewerCard: React.FC = () => {
             <Database className="w-4 h-4 text-[#0A192F]" /> Tamper-Proof Audit Log &amp; Reporting Views
           </h3>
           <p className="text-[11px] text-[#475569]">
-            SHA-256 append-only <code className="font-mono">audit_logs</code>, materialized KPI snapshots, and 180-day archive job.
+            Tamper-proof institutional activity log, summary reports, and 180-day archive tool.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

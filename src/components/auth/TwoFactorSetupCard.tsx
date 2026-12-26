@@ -137,7 +137,7 @@ export const TwoFactorSetupCard: React.FC = () => {
 
       {!isLiveUser ? (
         <p className="text-xs text-[#475569]">
-          Sign in with your live college email &amp; password (Supabase Auth) to enroll a TOTP authenticator app.
+          Sign in with your live college email &amp; password to enroll an authenticator app.
         </p>
       ) : verifiedFactor ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs">

@@ -89,7 +89,7 @@ export const QrGpsScanner: React.FC<QrGpsScannerProps> = ({
     setGpsStatus('simulated');
     pushToast(
       mode === 'inside' ? 'Classroom GPS Set (~4m)' : 'Out-of-Range GPS Set (>250m)',
-      'Submit the live token to test Haversine verification.',
+      'Submit the live token to test classroom GPS verification.',
       'info'
     );
   };
@@ -172,7 +172,7 @@ export const QrGpsScanner: React.FC<QrGpsScannerProps> = ({
           <div>
             <h3 className="text-sm font-extrabold text-[#090D16]">Anti-Proxy QR + GPS Check-In</h3>
             <p className="text-[11px] text-[#475569]">
-              7s rotating QR + Haversine classroom check + single-device binding
+              7s rotating QR + classroom GPS check + single-device binding
             </p>
           </div>
         </div>

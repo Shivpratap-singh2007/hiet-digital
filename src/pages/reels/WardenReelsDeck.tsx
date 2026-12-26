@@ -60,7 +60,8 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
       tone: 'white',
       icon: BedDouble,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <Badge tone="navy">{activeHostelType === 'girls' ? 'GIRLS ONLY' : 'BOYS ONLY'}</Badge>
             <Badge tone={overdueOutpasses > 0 ? 'critical' : 'safe'}>
@@ -91,6 +92,7 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
               </div>
             </div>
           </div>
+          </div>
           <Button
             type="button"
             variant="primary"
@@ -109,7 +111,8 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
       tone: 'white',
       icon: CheckSquare,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#475569]">
             Morning &amp; Night Roll Call
           </span>
@@ -120,6 +123,7 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
             <p className="text-xs text-[#475569]">
               Strictly isolated to {hostelLabel}. Updates MD Command Center hostel occupancy live.
             </p>
+          </div>
           </div>
           <Button
             type="button"
@@ -139,7 +143,8 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
       tone: 'white',
       icon: ShieldAlert,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <Badge tone={overdueOutpasses > 0 ? 'critical' : pendingOutpasses > 0 ? 'pending' : 'safe'}>
             {pendingOutpasses} Pending • {overdueOutpasses} Overdue
           </Badge>
@@ -162,6 +167,7 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
               )}
             </div>
           </div>
+          </div>
           <Button
             type="button"
             variant="primary"
@@ -180,7 +186,8 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
       tone: 'white',
       icon: UtensilsCrossed,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="rounded-3xl bg-white border border-[#E2E8F0] shadow-sm p-5 space-y-3">
             <h2 className="text-xl font-extrabold tracking-tight text-[#090D16]">Mess Planner &amp; Circulars</h2>
             <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 text-xs space-y-1.5">
@@ -188,6 +195,7 @@ export const useWardenReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boole
               <p className="text-[#090D16]"><strong>Lunch:</strong> {todayMess?.lunch}</p>
               <p className="text-[#475569]"><strong>Dinner:</strong> {todayMess?.dinner}</p>
             </div>
+          </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <Button

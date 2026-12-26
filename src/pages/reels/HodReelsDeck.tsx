@@ -63,7 +63,8 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
       tone: 'white',
       icon: Building2,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <Badge tone="navy">{deptCode} Department</Badge>
             <Badge tone="safe">{runningSessions} Running Classes</Badge>
@@ -88,6 +89,7 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
                 </div>
               </div>
             </div>
+          </div>
           </div>
           <Button type="button" variant="primary" className="w-full h-12 rounded-2xl" onClick={() => ctx.goToSlide(1)}>
             Inspect Dept Classes
@@ -132,7 +134,8 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
       tone: 'white',
       icon: ShieldAlert,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <Badge tone={criticalCount > 0 ? 'critical' : 'safe'}>{criticalCount} Critical</Badge>
           <div className="rounded-3xl bg-white border border-[#E2E8F0] shadow-sm p-5 space-y-2">
             <h2 className="text-xl font-extrabold text-[#090D16] tracking-tight">
@@ -140,6 +143,7 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
             </h2>
             <p className="font-mono text-5xl font-extrabold text-[#DC2626] tabular-nums">{criticalCount}</p>
             <p className="text-xs font-bold text-[#475569]">Students requiring parent alert</p>
+          </div>
           </div>
           <Button
             type="button"
@@ -159,7 +163,8 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
       tone: 'white',
       icon: BookOpen,
       render: (ctx) => (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
           <Badge tone="safe">{syllabusPct}% Dept Syllabus</Badge>
           <div className="rounded-3xl bg-white border border-[#E2E8F0] shadow-sm p-5 space-y-3">
             <h2 className="text-xl font-extrabold tracking-tight text-[#090D16]">
@@ -168,6 +173,7 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
             <div className="h-3 rounded-full bg-slate-200 overflow-hidden">
               <div className="h-full bg-[#0A192F] rounded-full" style={{ width: `${syllabusPct}%` }} />
             </div>
+          </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <Button

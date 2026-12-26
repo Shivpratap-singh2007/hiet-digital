@@ -437,7 +437,7 @@ export const AdminSetupPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
             <div>
               <h2 className="text-sm font-extrabold text-[#090D16]">
-                Bulk Student CSV Import (Zod Validated)
+                Bulk Student CSV Import (Auto-Validated)
               </h2>
               <p className="text-[11px] text-[#475569]">
                 Required headers: roll_no, full_name, email, branch_code, semester, section, residence_type, gender, parent_phone
@@ -494,7 +494,7 @@ export const AdminSetupPage: React.FC = () => {
               <div>
                 <h2 className="text-sm font-extrabold text-[#090D16]">Feature Flags (Instant Kill-Switch)</h2>
                 <p className="text-[11px] text-[#475569]">
-                  Synced with Supabase <code className="font-mono">public.feature_flags</code> to disable problematic features fast.
+                  Instant switches to turn individual campus modules on or off safely.
                 </p>
               </div>
               <Badge tone="navy">{Object.values(flagsState).filter(Boolean).length} Active</Badge>

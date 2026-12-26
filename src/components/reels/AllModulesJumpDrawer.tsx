@@ -143,36 +143,46 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
 
   return (
     <>
-      {/* Clean Pure White Bottom Navigation Bar (Mobile & Tablet < lg) */}
+      {/* Clean Bottom Navigation Bar (Mobile & Tablet < lg) */}
       <nav
         aria-label="Primary Campus Navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-1.5 pt-1.5 no-print"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-1.5 pt-0 no-print"
         style={{ paddingBottom: 'max(0.45rem, env(safe-area-inset-bottom))' }}
       >
         <div className="flex items-center justify-around max-w-xl mx-auto gap-0.5">
           {tabs.map((tab) => {
             const Icon = tab.icon;
-            const active = activeIndex === tab.slideIndex;
+            const active = !isOpen && activeIndex === tab.slideIndex;
             return (
               <button
                 key={tab.label}
                 type="button"
                 onClick={() => onJumpToSlide(tab.slideIndex)}
                 aria-current={active ? 'step' : undefined}
-                className="flex-1 min-w-0 py-1 flex flex-col items-center justify-center rounded-xl transition-all active:scale-90"
+                className="relative flex-1 min-w-0 pt-2 pb-1 flex flex-col items-center justify-center rounded-xl transition-all active:scale-90"
               >
+                {active && (
+                  <span
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-[#0A192F] dark:bg-white"
+                    aria-hidden="true"
+                  />
+                )}
                 <span
                   className={cn(
                     'w-9 h-7 rounded-full flex items-center justify-center transition-colors',
-                    active ? 'bg-[#0A192F] text-white' : 'text-[#475569]'
+                    active
+                      ? 'bg-[#0A192F] text-white dark:bg-white/10 dark:text-white'
+                      : 'text-[#64748B] dark:text-slate-400'
                   )}
                 >
-                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.3 : 1.9} />
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.2 : 1.75} />
                 </span>
                 <span
                   className={cn(
                     'text-[10px] mt-1 truncate max-w-[70px] leading-none',
-                    active ? 'font-extrabold text-[#0A192F]' : 'font-semibold text-[#475569]'
+                    active
+                      ? 'font-semibold text-[#0A192F] dark:text-white'
+                      : 'font-normal text-[#64748B] dark:text-slate-400'
                   )}
                 >
                   {tab.label}
@@ -184,18 +194,34 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
           <button
             type="button"
             onClick={onOpen}
-            className="flex-1 min-w-0 py-1 flex flex-col items-center justify-center rounded-xl transition-all active:scale-90"
+            aria-current={isOpen ? 'page' : undefined}
+            className="relative flex-1 min-w-0 pt-2 pb-1 flex flex-col items-center justify-center rounded-xl transition-all active:scale-90"
             aria-label="Open All Campus Services"
           >
+            {isOpen && (
+              <span
+                className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[2px] rounded-full bg-[#0A192F] dark:bg-white"
+                aria-hidden="true"
+              />
+            )}
             <span
               className={cn(
                 'w-9 h-7 rounded-full flex items-center justify-center transition-colors',
-                isOpen ? 'bg-[#0A192F] text-white' : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#0A192F]'
+                isOpen
+                  ? 'bg-[#0A192F] text-white dark:bg-white/10 dark:text-white'
+                  : 'text-[#64748B] dark:text-slate-400'
               )}
             >
-              <LayoutGrid className="w-[17px] h-[17px]" strokeWidth={2.1} />
+              <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={isOpen ? 2.2 : 1.75} />
             </span>
-            <span className="text-[10px] mt-1 font-bold text-[#090D16] leading-none">
+            <span
+              className={cn(
+                'text-[10px] mt-1 leading-none',
+                isOpen
+                  ? 'font-semibold text-[#0A192F] dark:text-white'
+                  : 'font-normal text-[#64748B] dark:text-slate-400'
+              )}
+            >
               Services
             </span>
           </button>

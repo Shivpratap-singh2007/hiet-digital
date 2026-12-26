@@ -193,7 +193,7 @@ export const useStudentReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bool
               Anti-Proxy QR Check-In
             </h2>
             <p className="text-xs text-[#475569] max-w-xs mx-auto">
-              Verifies rotating 7s projector token, Haversine GPS proximity, and single-device binding before marking present.
+              Verifies rotating 7s projector token, classroom GPS proximity, and single-device binding before marking present.
             </p>
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-mono text-[10px] text-[#090D16]">
               <Smartphone className="w-3.5 h-3.5 text-[#059669]" />
@@ -207,7 +207,7 @@ export const useStudentReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bool
             onClick={() =>
               ctx.openCustomSheet({
                 title: 'Scan Live Classroom QR + GPS',
-                subtitle: '7-second rotating token & Haversine proximity check',
+                subtitle: '7-second rotating token & GPS proximity check',
                 content: (
                   <QrGpsScanner
                     activeSessions={activeSessions}

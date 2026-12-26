@@ -101,7 +101,7 @@ export const ActiveDevicesCard: React.FC = () => {
 
   const handleSignOutOthers = async () => {
     if (!isLive || !supabase || !user) {
-      pushToast('Demo Preview', 'Live Supabase Auth is required to sign out other devices.', 'info');
+      pushToast('Demo Preview', 'Live college sign-in is required to sign out other devices.', 'info');
       return;
     }
     setBusy(true);

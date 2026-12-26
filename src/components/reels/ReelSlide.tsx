@@ -11,8 +11,8 @@ interface ReelSlideProps {
 }
 
 /**
- * Full-viewport 100dvh locked snap slide with a 100% UNIFORM crisp Off-White
- * (#F8FAFC) canvas so scrolling never flashes between dark and light screens.
+ * Full-viewport 100dvh locked snap slide with uniform canvas (#F8FAFC light / #090B10 dark).
+ * Uses balanced top-to-bottom spacing instead of floating a small card in dead vertical space.
  */
 export const ReelSlide: React.FC<ReelSlideProps> = ({
   id,
@@ -26,19 +26,20 @@ export const ReelSlide: React.FC<ReelSlideProps> = ({
       data-slide-index={index}
       className="h-[100dvh] w-full shrink-0 snap-start snap-always flex flex-col relative overflow-hidden bg-[#F8FAFC] text-[#090D16] border-b border-[#E2E8F0]"
     >
-      {/* Balanced full-width safe viewport clearing fixed top header (56px) and bottom nav bar (64px) */}
       <div
         className={cn(
-          'relative z-10 flex-1 min-h-0 w-full mx-auto flex flex-col justify-center overflow-hidden',
+          'relative z-10 flex-1 min-h-0 w-full mx-auto flex flex-col justify-between overflow-hidden',
           'px-4 sm:px-5 lg:px-10',
           wide ? 'max-w-5xl' : 'max-w-xl'
         )}
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top) + 64px)',
-          paddingBottom: 'calc(env(safe-area-inset-bottom) + 74px)',
+          paddingTop: 'calc(env(safe-area-inset-top) + 72px)',
+          paddingBottom: 'calc(env(safe-area-inset-bottom) + 84px)',
         }}
       >
-        {children}
+        <div className="flex-1 min-h-0 flex flex-col justify-start lg:justify-center">
+          {children}
+        </div>
       </div>
     </section>
   );

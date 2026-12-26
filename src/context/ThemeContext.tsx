@@ -31,7 +31,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.localStorage.setItem(THEME_KEY, theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', dark ? '#090D16' : '#0A192F');
+      meta.setAttribute('content', dark ? '#090B10' : '#0A192F');
     }
   }, [theme]);
 

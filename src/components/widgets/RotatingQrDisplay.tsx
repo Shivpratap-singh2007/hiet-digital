@@ -191,7 +191,7 @@ export const RotatingQrDisplay: React.FC<RotatingQrDisplayProps> = ({
           <div>
             <p className="text-[10px] text-slate-400 uppercase font-bold">GPS Fence Radius</p>
             <p className="font-mono font-extrabold text-sm text-white">
-              {session.maxRadiusMeters}m Haversine
+              {session.maxRadiusMeters}m Proximity
             </p>
           </div>
         </div>
