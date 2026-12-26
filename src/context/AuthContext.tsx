@@ -14,7 +14,14 @@ interface AuthContextValue {
   isDemoMode: boolean;
   isDemoAllowed: boolean;
   demoAccounts: UserAccount[];
-  login: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (
+    identifier: string,
+    password: string
+  ) => Promise<{ success: boolean; error?: string; mfaRequired?: boolean; factorId?: string }>;
+  verifyMfaChallenge: (
+    factorId: string,
+    code: string
+  ) => Promise<{ success: boolean; error?: string }>;
   loginAsDemo: (userId: string) => void;
   logout: () => Promise<void>;
   refreshUser: () => void;
@@ -163,6 +170,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isSupabaseConfigured && supabase && clean.includes('@')) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: clean, password });
       if (!error && data.user) {
+        // Check if account enforces verified TOTP 2FA before hydrating session
+        const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => null);
+        if (aal?.data?.nextLevel === 'aal2' && aal.data.currentLevel !== 'aal2') {
+          const factorsRes = await supabase.auth.mfa.listFactors().catch(() => null);
+          const verifiedTotp = factorsRes?.data?.totp?.find((f) => f.status === 'verified');
+          if (verifiedTotp) {
+            return {
+              success: false,
+              mfaRequired: true,
+              factorId: verifiedTotp.id,
+              error: 'Two-factor verification required. Enter your 6-digit authenticator code.',
+            };
+          }
+        }
+
         const liveAccount = await hydrateSupabaseAccount(data.user.id, data.user.email ?? clean);
         if (liveAccount) {
           window.localStorage.removeItem(ACTIVE_ROLE_KEY);
@@ -204,6 +226,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   }, []);
 
+  const verifyMfaChallenge = useCallback(async (factorId: string, code: string) => {
+    if (!supabase) return { success: false, error: 'Auth client unavailable.' };
+    const cleanCode = code.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return { success: false, error: 'Enter a valid 6-digit authenticator code.' };
+    }
+    const ch = await supabase.auth.mfa.challenge({ factorId });
+    if (ch.error) return { success: false, error: ch.error.message };
+    const vf = await supabase.auth.mfa.verify({ factorId, challengeId: ch.data.id, code: cleanCode });
+    if (vf.error) return { success: false, error: vf.error.message };
+
+    const sessionRes = await supabase.auth.getUser();
+    const authUser = sessionRes.data.user;
+    if (!authUser) return { success: false, error: 'Session missing after MFA verification.' };
+    const liveAccount = await hydrateSupabaseAccount(authUser.id, authUser.email ?? '');
+    if (!liveAccount) return { success: false, error: 'No campus profile linked to this account.' };
+
+    window.localStorage.removeItem(ACTIVE_ROLE_KEY);
+    window.localStorage.removeItem(SESSION_KEY);
+    campusService.setLiveSession(true, liveAccount.id);
+    setUser(liveAccount);
+    return { success: true };
+  }, []);
+
   const loginAsDemo = useCallback((userId: string) => {
     if (!DEMO_ENABLED) return;
     const found = campusService.getDemoAccounts().find((a) => a.id === userId) ?? null;
@@ -239,6 +285,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isDemoAllowed: DEMO_ENABLED,
         demoAccounts: DEMO_ENABLED ? campusService.getDemoAccounts() : [],
         login,
+        verifyMfaChallenge,
         loginAsDemo,
         logout,
         refreshUser,

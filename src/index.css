@@ -25,6 +25,57 @@
   }
 }
 
+/* Eye-friendly Dark Mode (toggled via .dark on <html>; Light stays default) */
+html.dark,
+html.dark body {
+  background-color: #090D16;
+  color: #F1F5F9;
+}
+
+html.dark .bg-\[\#F8FAFC\] {
+  background-color: #090D16 !important;
+}
+
+html.dark .bg-white {
+  background-color: #0F1B2E !important;
+}
+
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-slate-200,
+html.dark .border-slate-100 {
+  border-color: #1E2D45 !important;
+}
+
+html.dark .text-\[\#090D16\] {
+  color: #F8FAFC !important;
+}
+
+html.dark .text-\[\#475569\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .text-\[\#172A46\] {
+  color: #93C5FD !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0A1628 !important;
+  color: #F1F5F9 !important;
+  border-color: #243652 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-100 {
+  background-color: #1E2D45 !important;
+}
+
 /* Hidden scrollbar for native horizontal swipe rails */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

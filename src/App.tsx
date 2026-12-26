@@ -1,21 +1,29 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
 import { RoleProvider } from '@/context/RoleContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { AppRouter } from '@/routes/AppRouter';
+import { syncFeatureFlagsFromSupabase } from '@/config/featureFlags';
+import { captureError, initGlobalErrorTracking } from '@/lib/errorTracker';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
-  { hasError: boolean; message: string }
+  { hasError: boolean; message: string; eventId: string }
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, message: '', eventId: '' };
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, message: error.message || 'Unexpected application error.' };
+    return { hasError: true, message: error.message || 'Unexpected application error.', eventId: '' };
+  }
+
+  componentDidCatch(error: Error) {
+    const captured = captureError(error, 'boundary');
+    this.setState({ eventId: captured.id });
   }
 
   render() {
@@ -25,6 +33,9 @@ class AppErrorBoundary extends React.Component<
           <div className="max-w-md w-full bg-white border border-[#E2E8F0] rounded-2xl p-6 shadow-sm space-y-3 text-center">
             <h1 className="text-lg font-extrabold text-[#090D16]">HIET Campus Recovery</h1>
             <p className="text-xs text-[#475569]">{this.state.message}</p>
+            {this.state.eventId && (
+              <p className="font-mono text-[10px] text-[#475569]">Incident ID: {this.state.eventId}</p>
+            )}
             <div className="flex items-center justify-center gap-2 pt-2">
               <button
                 type="button"
@@ -36,7 +47,7 @@ class AppErrorBoundary extends React.Component<
                 }}
                 className="px-4 py-2 rounded-xl bg-[#0A192F] text-white text-xs font-bold"
               >
-                Reset Local Cache & Reload
+                Reset Local Cache &amp; Reload
               </button>
             </div>
           </div>
@@ -57,17 +68,24 @@ const queryClient = new QueryClient({
 });
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    initGlobalErrorTracking();
+    void syncFeatureFlagsFromSupabase();
+  }, []);
+
   return (
     <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <RoleProvider>
-            <ToastProvider>
-              <AppRouter />
-            </ToastProvider>
-          </RoleProvider>
-        </AuthProvider>
-      </QueryClientProvider>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <RoleProvider>
+              <ToastProvider>
+                <AppRouter />
+              </ToastProvider>
+            </RoleProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ThemeProvider>
     </AppErrorBoundary>
   );
 };

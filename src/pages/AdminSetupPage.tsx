@@ -9,9 +9,18 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ROLE_LABELS, type AppRole } from '@/config/constants';
+import {
+  FEATURE_FLAGS_META,
+  getAllFeatureFlags,
+  setFeatureFlag,
+  subscribeFeatureFlags,
+  type FeatureFlagKey,
+} from '@/config/featureFlags';
+import { getCapturedErrors } from '@/lib/errorTracker';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { parseStudentImportCsv } from '@/lib/csvParser';
+import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -32,11 +41,29 @@ export const AdminSetupPage: React.FC = () => {
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'masters' | 'roles' | 'devices' | 'csv'>('masters');
+  const [activeTab, setActiveTab] = useState<'masters' | 'roles' | 'devices' | 'csv' | 'security'>('masters');
+  const [flagsState, setFlagsState] = useState<Record<string, boolean>>(() => getAllFeatureFlags());
   const [newDeptCode, setNewDeptCode] = useState('');
   const [newDeptName, setNewDeptName] = useState('');
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [csvResult, setCsvResult] = useState<ReturnType<typeof parseStudentImportCsv> | null>(null);
+
+  React.useEffect(() => {
+    return subscribeFeatureFlags(() => setFlagsState(getAllFeatureFlags()));
+  }, []);
+
+  const handleToggleFlag = async (key: FeatureFlagKey, nextEnabled: boolean) => {
+    const res = await setFeatureFlag(key, nextEnabled);
+    if (!res.ok) {
+      pushToast('Flag Update Failed', res.error ?? 'Permission denied.', 'error');
+      return;
+    }
+    pushToast(
+      nextEnabled ? 'Feature Enabled' : 'Feature Turned Off',
+      `${key} is now ${nextEnabled ? 'ON' : 'OFF'}.`,
+      nextEnabled ? 'success' : 'info'
+    );
+  };
 
   if (isLoading || !snapshot) {
     return <SkeletonBlock className="h-72" />;
@@ -172,6 +199,7 @@ export const AdminSetupPage: React.FC = () => {
           { id: 'roles', label: 'Multi-Role Assignment Matrix', icon: Users },
           { id: 'devices', label: 'Lost Phone Device ID Reset', icon: Cpu },
           { id: 'csv', label: 'Bulk CSV Student Import', icon: Upload },
+          { id: 'security', label: '2FA, Flags & Error Health', icon: ShieldCheck },
         ].map((tab) => (
           <Button
             key={tab.id}
@@ -407,6 +435,69 @@ export const AdminSetupPage: React.FC = () => {
             </div>
           )}
         </Card>
+      )}
+
+      {activeTab === 'security' && (
+        <div className="space-y-5">
+          <TwoFactorSetupCard />
+
+          <Card className="p-5 space-y-3">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#090D16]">Feature Flags (Instant Kill-Switch)</h2>
+                <p className="text-[11px] text-[#475569]">
+                  Synced with Supabase <code className="font-mono">public.feature_flags</code> to disable problematic features fast.
+                </p>
+              </div>
+              <Badge tone="navy">{Object.values(flagsState).filter(Boolean).length} Active</Badge>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {FEATURE_FLAGS_META.map((flag) => {
+                const enabled = flagsState[flag.key] ?? flag.defaultEnabled;
+                return (
+                  <div
+                    key={flag.key}
+                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#090D16]">{flag.label}</p>
+                      <p className="text-[10px] text-[#475569] mt-0.5">{flag.description}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={enabled ? 'primary' : 'outline'}
+                      onClick={() => void handleToggleFlag(flag.key, !enabled)}
+                    >
+                      {enabled ? 'ON' : 'OFF'}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="p-5 space-y-2.5">
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+              <h2 className="text-sm font-extrabold text-[#090D16]">Recent Error Tracker Buffer</h2>
+              <Badge tone={getCapturedErrors().length === 0 ? 'safe' : 'pending'}>
+                {getCapturedErrors().length} Events
+              </Badge>
+            </div>
+            {getCapturedErrors().length === 0 ? (
+              <p className="text-xs text-[#475569]">No runtime errors captured in this session.</p>
+            ) : (
+              getCapturedErrors().slice(0, 6).map((err) => (
+                <div key={err.id} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs">
+                  <p className="font-mono text-[10px] font-bold text-[#DC2626]">
+                    {err.source} • {err.route} • {err.id}
+                  </p>
+                  <p className="text-[#090D16] mt-0.5">{err.message}</p>
+                </div>
+              ))
+            )}
+          </Card>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createHmac } from 'node:crypto';
+import { isFeatureEnabled, setFeatureFlag } from '@/config/featureFlags';
+import { captureError, getCapturedErrors } from '@/lib/errorTracker';
 import { paginateArray, toSupabaseRange } from '@/lib/pagination';
 import {
   CircuitBreaker,
@@ -12,6 +15,7 @@ import {
   withTimeout,
 } from '@/lib/resilience';
 import { campusService } from '@/services/campusService';
+import { verifyWebhookSignature } from '../../server/gateway/webhookVerify';
 
 describe('Production hardening & scale primitives', () => {
   beforeEach(() => {
@@ -152,5 +156,59 @@ describe('Production hardening & scale primitives', () => {
 
     expect(orderB.tokenCode).toBe(orderA.tokenCode);
     expect(campusService.getSnapshot().canteenOrders.length).toBe(initialCount + 1);
+  });
+
+  it('verifies HMAC-SHA256 webhook signatures and rejects forged or stale payloads', () => {
+    const secret = 'whsec_test_secret_123';
+    const rawBody = JSON.stringify({ event: 'payment.captured', amount: 80000 });
+    const ts = 1798300000;
+    const validSig = createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex');
+
+    expect(
+      verifyWebhookSignature({
+        rawBody,
+        signatureHeader: `sha256=${validSig}`,
+        timestampHeader: String(ts),
+        secret,
+        nowUnixSeconds: ts + 30,
+      })
+    ).toEqual({ valid: true });
+
+    expect(
+      verifyWebhookSignature({
+        rawBody: rawBody.replace('80000', '1'),
+        signatureHeader: validSig,
+        timestampHeader: String(ts),
+        secret,
+        nowUnixSeconds: ts + 30,
+      })
+    ).toEqual({ valid: false, reason: 'signature_mismatch' });
+
+    expect(
+      verifyWebhookSignature({
+        rawBody,
+        signatureHeader: validSig,
+        timestampHeader: String(ts),
+        secret,
+        nowUnixSeconds: ts + 999,
+      })
+    ).toEqual({ valid: false, reason: 'stale_timestamp' });
+  });
+
+  it('captures runtime errors with trace IDs and toggles feature flags safely', async () => {
+    const ev = captureError(new Error('Sample tracked failure'), 'manual', { module: 'fees' });
+    expect(ev.id).toMatch(/^err_/);
+    expect(getCapturedErrors()[0]?.message).toBe('Sample tracked failure');
+
+    expect(isFeatureEnabled('canteen_preorder')).toBe(true);
+    const toggleRes = await setFeatureFlag('canteen_preorder', false);
+    if (toggleRes.ok) {
+      expect(isFeatureEnabled('canteen_preorder')).toBe(false);
+      await setFeatureFlag('canteen_preorder', true);
+    } else {
+      // Online RLS blocks unauthenticated feature-flag writes and rolls back safely
+      expect(isFeatureEnabled('canteen_preorder')).toBe(true);
+    }
+    expect(isFeatureEnabled('canteen_preorder')).toBe(true);
   });
 });

@@ -1,0 +1,6 @@
+{
+  "status": "ok",
+  "service": "hiet-digital-campus",
+  "version": "2.0.0",
+  "cdn": "vercel-edge"
+}

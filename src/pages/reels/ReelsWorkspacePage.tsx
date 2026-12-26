@@ -1,69 +1,109 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useRole } from '@/context/RoleContext';
 import { ReelsFeedContainer } from '@/components/reels/ReelsFeedContainer';
-import { useStudentReelsDeck } from '@/pages/reels/StudentReelsDeck';
-import { useFacultyReelsDeck } from '@/pages/reels/FacultyReelsDeck';
-import { useHodReelsDeck } from '@/pages/reels/HodReelsDeck';
-import { useWardenReelsDeck } from '@/pages/reels/WardenReelsDeck';
-import { useExecutiveReelsDeck } from '@/pages/reels/ExecutiveReelsDeck';
-import {
-  useAdminReelsDeck,
-  useLibraryReelsDeck,
-  useParentReelsDeck,
-  useSecurityReelsDeck,
-} from '@/pages/reels/SupportRoleDecks';
+import { SkeletonBlock } from '@/components/ui/Primitives';
+import type { ReelSlideDef } from '@/components/reels/types';
 
-/**
- * Orchestrates the role-scoped Instagram Reels vertical snap deck.
- * Switching roles immediately swaps slides and resets scroll to Slide 1.
- */
+interface DeckViewProps {
+  deckKey: string;
+}
+
+const DeckRenderer: React.FC<{ deckKey: string; slides: ReelSlideDef[] }> = ({ deckKey, slides }) => (
+  <ReelsFeedContainer deckKey={deckKey} slides={slides} />
+);
+
+// Code-split each role deck into its own chunk so initial page load stays light
+const StudentDeckView = lazy(() =>
+  import('@/pages/reels/StudentReelsDeck').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useStudentReelsDeck().slides} />,
+  }))
+);
+const FacultyDeckView = lazy(() =>
+  import('@/pages/reels/FacultyReelsDeck').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useFacultyReelsDeck().slides} />,
+  }))
+);
+const HodDeckView = lazy(() =>
+  import('@/pages/reels/HodReelsDeck').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useHodReelsDeck().slides} />,
+  }))
+);
+const WardenDeckView = lazy(() =>
+  import('@/pages/reels/WardenReelsDeck').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useWardenReelsDeck().slides} />,
+  }))
+);
+const ExecutiveDeckView = lazy(() =>
+  import('@/pages/reels/ExecutiveReelsDeck').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useExecutiveReelsDeck().slides} />,
+  }))
+);
+const AdminDeckView = lazy(() =>
+  import('@/pages/reels/SupportRoleDecks').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useAdminReelsDeck().slides} />,
+  }))
+);
+const SecurityDeckView = lazy(() =>
+  import('@/pages/reels/SupportRoleDecks').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useSecurityReelsDeck().slides} />,
+  }))
+);
+const LibraryDeckView = lazy(() =>
+  import('@/pages/reels/SupportRoleDecks').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useLibraryReelsDeck().slides} />,
+  }))
+);
+const ParentDeckView = lazy(() =>
+  import('@/pages/reels/SupportRoleDecks').then((m) => ({
+    default: ({ deckKey }: DeckViewProps) => <DeckRenderer deckKey={deckKey} slides={m.useParentReelsDeck().slides} />,
+  }))
+);
+
+const DeckFallback: React.FC = () => (
+  <div className="h-[100dvh] w-full bg-[#F8FAFC] flex items-center justify-center p-6">
+    <div className="w-full max-w-md space-y-3">
+      <SkeletonBlock className="h-10 w-44" />
+      <SkeletonBlock className="h-64 w-full" />
+      <SkeletonBlock className="h-12 w-full" />
+    </div>
+  </div>
+);
+
 export const ReelsWorkspacePage: React.FC = () => {
   const { activeRole, isHosteler, activeDepartmentId, activeHostelId } = useRole();
-
-  // Call hooks unconditionally to satisfy React Rules of Hooks
-  const studentDeck = useStudentReelsDeck();
-  const facultyDeck = useFacultyReelsDeck();
-  const hodDeck = useHodReelsDeck();
-  const wardenDeck = useWardenReelsDeck();
-  const execDeck = useExecutiveReelsDeck();
-  const adminDeck = useAdminReelsDeck();
-  const securityDeck = useSecurityReelsDeck();
-  const libraryDeck = useLibraryReelsDeck();
-  const parentDeck = useParentReelsDeck();
-
   const deckKey = `${activeRole}:${isHosteler ? 'hosteler' : 'day'}:${activeDepartmentId ?? ''}:${activeHostelId ?? ''}`;
 
-  let activeSlides = facultyDeck.slides;
+  let content: React.ReactNode;
   switch (activeRole) {
     case 'student':
-      activeSlides = studentDeck.slides;
+      content = <StudentDeckView deckKey={deckKey} />;
       break;
     case 'hod':
-      activeSlides = hodDeck.slides;
+      content = <HodDeckView deckKey={deckKey} />;
       break;
     case 'warden':
-      activeSlides = wardenDeck.slides;
+      content = <WardenDeckView deckKey={deckKey} />;
       break;
     case 'md':
     case 'principal':
-      activeSlides = execDeck.slides;
+      content = <ExecutiveDeckView deckKey={deckKey} />;
       break;
     case 'admin':
-      activeSlides = adminDeck.slides;
+      content = <AdminDeckView deckKey={deckKey} />;
       break;
     case 'security_guard':
-      activeSlides = securityDeck.slides;
+      content = <SecurityDeckView deckKey={deckKey} />;
       break;
     case 'library_staff':
-      activeSlides = libraryDeck.slides;
+      content = <LibraryDeckView deckKey={deckKey} />;
       break;
     case 'parent':
-      activeSlides = parentDeck.slides;
+      content = <ParentDeckView deckKey={deckKey} />;
       break;
     default:
-      activeSlides = facultyDeck.slides;
+      content = <FacultyDeckView deckKey={deckKey} />;
       break;
   }
 
-  return <ReelsFeedContainer deckKey={deckKey} slides={activeSlides} />;
+  return <Suspense fallback={<DeckFallback />}>{content}</Suspense>;
 };

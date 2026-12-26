@@ -80,10 +80,29 @@ export const NoticesPage: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
+    const idx = snapshot.notices.findIndex((n) => n.id === id);
+    const removed = idx >= 0 ? snapshot.notices[idx] : null;
     campusService.mutate((draft) => {
       draft.notices = draft.notices.filter((n) => n.id !== id);
     });
-    pushToast('Notice Archived', 'Circular removed from active board.', 'info');
+    pushToast(
+      'Notice Archived',
+      'Circular removed from active board.',
+      'info',
+      removed
+        ? {
+            label: 'Undo',
+            onClick: () => {
+              campusService.mutate((draft) => {
+                if (!draft.notices.some((n) => n.id === removed.id)) {
+                  draft.notices.splice(Math.min(idx, draft.notices.length), 0, removed);
+                }
+              });
+              pushToast('Restored', `"${removed.title}" put back.`, 'success');
+            },
+          }
+        : undefined
+    );
   };
 
   return (

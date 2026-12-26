@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronLeft, Download, GraduationCap, LogOut, Search, ShieldAlert, WifiOff } from 'lucide-react';
+import { Bell, ChevronLeft, Download, GraduationCap, LogOut, Moon, Search, ShieldAlert, Sun, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
+import { useTheme } from '@/context/ThemeContext';
 import { getNavigationForActiveRole } from '@/components/layout/navigationConfig';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
 import { Button } from '@/components/ui/Primitives';
@@ -20,6 +21,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
   const navigate = useNavigate();
   const location = useLocation();
   const { canInstall, installApp } = usePwaInstall();
+  const { isDark, toggleTheme } = useTheme();
   const isOnline = useOnlineStatus();
   const [clock, setClock] = useState(() => formatIstClock());
 
@@ -87,6 +89,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            onClick={toggleTheme}
+            className="p-2 rounded-xl text-slate-200 hover:bg-white/10 active:scale-95 transition-all"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+          </button>
+          <button
+            type="button"
             onClick={onOpenCommandSearch}
             className="p-2 rounded-xl text-slate-200 hover:bg-white/10 active:scale-95 transition-all"
             aria-label="Search modules"
@@ -149,6 +159,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
               <span>Install App</span>
             </Button>
           )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </Button>
           <Button
             type="button"
             size="sm"

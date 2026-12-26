@@ -1,7 +1,8 @@
 import React from 'react';
-import { Bell, LogOut, ShieldAlert } from 'lucide-react';
+import { Bell, LogOut, Moon, ShieldAlert, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
 import { cn } from '@/lib/cn';
 
@@ -14,11 +15,6 @@ interface TopRoleBarProps {
   onOpenSos: () => void;
 }
 
-/**
- * Dual-shell executive top bar:
- * - Mobile (< lg): Sticky Deep Navy (#0A192F) with brand mark, Role Switcher, Notifications & SOS.
- * - Desktop (>= lg): Crisp Pure White (#FFFFFF) with border, slide title, Role Switcher, Notifications & SOS.
- */
 export const TopRoleBar: React.FC<TopRoleBarProps> = ({
   sidebarCollapsed,
   currentIndex,
@@ -29,6 +25,7 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
 }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
 
   const slideLabel = `${String(currentIndex + 1).padStart(2, '0')} / ${String(
     Math.max(1, totalSlides)
@@ -45,7 +42,6 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
       style={{ paddingTop: 'env(safe-area-inset-top)' }}
     >
       <div className="h-[56px] px-4 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
-        {/* Left: Brand & Role Switcher on Mobile, Slide Heading on Desktop */}
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-white text-[#0A192F] font-extrabold text-xs flex items-center justify-center shrink-0 tracking-tighter shadow-sm lg:hidden">
             H
@@ -65,11 +61,20 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
           </div>
         </div>
 
-        {/* Right Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="hidden lg:flex items-center">
             <RoleSwitcher />
           </div>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
 
           <button
             type="button"

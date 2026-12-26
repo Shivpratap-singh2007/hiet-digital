@@ -127,6 +127,20 @@ export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
   />
 );
 
+export const FormFieldError: React.FC<{ message?: string | null; id?: string }> = ({ message, id }) => {
+  if (!message) return null;
+  return (
+    <p
+      id={id}
+      role="alert"
+      className="mt-1.5 text-[11px] font-semibold text-[#DC2626] flex items-center gap-1"
+    >
+      <AlertTriangle className="w-3 h-3 shrink-0" />
+      <span>{message}</span>
+    </p>
+  );
+};
+
 /* -------------------------------------------------------------------------- */
 /* Page Header (Compact on mobile, executive on desktop)                      */
 /* -------------------------------------------------------------------------- */
