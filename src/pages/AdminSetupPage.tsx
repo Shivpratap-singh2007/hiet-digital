@@ -21,7 +21,9 @@ import {
 import { getCapturedErrors } from '@/lib/errorTracker';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
-import type { ParsedStudentCsvRow } from '@/lib/csvParser';
+import type { ParsedFacultyStaffRow, ParsedStudentCsvRow } from '@/lib/csvParser';
+import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
+import { useAuth } from '@/context/AuthContext';
 import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
@@ -39,6 +41,7 @@ import {
 export type AdminSetupTab = 'masters' | 'roles' | 'devices' | 'csv' | 'security';
 
 export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initialTab = 'masters' }) => {
+  const { user } = useAuth();
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
 
@@ -165,6 +168,114 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     pushToast(
       'Bulk Student Import Complete',
       `Imported ${rows.length} valid ${rows.length === 1 ? 'student' : 'students'} into ${targetDept?.code ?? 'CSE'}.`,
+      'success'
+    );
+  };
+
+  const handleImportValidStaff = async (rows: ParsedFacultyStaffRow[], targetDeptId: string) => {
+    const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
+    let liveSynced = 0;
+
+    campusService.mutate((draft) => {
+      rows.forEach((row) => {
+        const matchedDept = row.branch_code
+          ? draft.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
+          : defaultDept;
+
+        const existing = draft.accounts.find(
+          (a) =>
+            a.email.toLowerCase() === row.email.toLowerCase() ||
+            (a.employeeCode && a.employeeCode.toLowerCase() === row.employee_id.toLowerCase())
+        );
+
+        const userId = existing?.id ?? `usr-stf-${row.employee_id.toLowerCase().replace(/[^a-z0-9-]/g, '-')}`;
+        const builtRoles = row.roles.map((role, idx) => {
+          const needsDept = role === 'faculty' || role === 'hod' || role === 'class_incharge';
+          const needsHostel = role === 'warden' && Boolean(row.matched_hostel_id);
+          const hostelObj = needsHostel
+            ? draft.hostels.find((h) => h.id === row.matched_hostel_id) ?? null
+            : null;
+          return {
+            id: `r-${userId}-${role}-${idx}`,
+            userId,
+            role,
+            departmentId: needsDept ? matchedDept?.id ?? null : null,
+            departmentCode: needsDept ? matchedDept?.code ?? null : null,
+            hostelId: hostelObj?.id ?? null,
+            hostelName: hostelObj?.name ?? null,
+            hostelType: hostelObj?.hostelType ?? null,
+            isActive: true,
+          };
+        });
+
+        if (existing) {
+          existing.fullName = row.full_name;
+          existing.email = row.email;
+          existing.employeeCode = row.employee_id;
+          existing.phone = row.phone || existing.phone;
+          existing.roles = builtRoles;
+        } else {
+          draft.accounts.push({
+            id: userId,
+            email: row.email,
+            fullName: row.full_name,
+            employeeCode: row.employee_id,
+            phone: row.phone || '+91 94180 00000',
+            boundDeviceId: null,
+            isDemo: true,
+            roles: builtRoles,
+            studentProfile: null,
+          });
+        }
+      });
+    });
+
+    // When signed in live, sync matching existing profiles & multi-role grants into Supabase
+    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
+      for (const row of rows) {
+        const { data: matchedProfile } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('email', row.email)
+          .maybeSingle();
+        if (!matchedProfile?.id) continue;
+
+        const targetUserId = String(matchedProfile.id);
+        await supabase
+          .from('profiles')
+          .update({
+            full_name: row.full_name,
+            employee_code: row.employee_id,
+            phone: row.phone || null,
+          })
+          .eq('id', targetUserId);
+
+        const matchedDept = row.branch_code
+          ? snapshot.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
+          : defaultDept;
+
+        const roleInserts = row.roles.map((role) => ({
+          user_id: targetUserId,
+          role,
+          department_id: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? matchedDept?.id ?? null : null,
+          class_id: null,
+          hostel_id: role === 'warden' ? row.matched_hostel_id : null,
+          is_active: true,
+        }));
+
+        await supabase.from('user_roles').upsert(roleInserts, {
+          onConflict: 'user_id,role,department_id,class_id,hostel_id',
+          ignoreDuplicates: true,
+        });
+        liveSynced += 1;
+      }
+    }
+
+    pushToast(
+      'Faculty & Staff Imported',
+      liveSynced > 0
+        ? `Updated ${rows.length} staff accounts (${liveSynced} synced live to database).`
+        : `Added ${rows.length} valid staff ${rows.length === 1 ? 'account' : 'accounts'} to campus roster.`,
       'success'
     );
   };
@@ -427,7 +538,9 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
       {activeTab === 'csv' && (
         <BulkStudentImportCard
           departments={snapshot.departments}
+          hostels={snapshot.hostels}
           onImportValidRows={handleImportValidStudents}
+          onImportStaffRows={handleImportValidStaff}
         />
       )}
 

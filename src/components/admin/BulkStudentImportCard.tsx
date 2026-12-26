@@ -8,21 +8,31 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { ROLE_LABELS } from '@/config/constants';
 import {
+  ALLOWED_STAFF_ROLES,
+  FACULTY_STAFF_IMPORT_HEADERS,
   STUDENT_IMPORT_HEADERS,
+  buildFacultyStaffTemplateCsv,
   buildStudentTemplateCsv,
+  parseFacultyStaffCsv,
+  parseFacultyStaffSpreadsheetFile,
   parseStudentImportCsv,
   parseStudentSpreadsheetFile,
   type CsvParseSummary,
+  type ParsedFacultyStaffRow,
   type ParsedStudentCsvRow,
 } from '@/lib/csvParser';
+import type { HostelRecord } from '@/types';
 import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
 import { Badge, Button, Card, Select, Textarea } from '@/components/ui/Primitives';
 import { cn } from '@/lib/cn';
 
 interface BulkStudentImportCardProps {
   departments: { id: string; code: string; name: string }[];
+  hostels: HostelRecord[];
   onImportValidRows: (rows: ParsedStudentCsvRow[], targetDeptId: string) => void;
+  onImportStaffRows: (rows: ParsedFacultyStaffRow[], targetDeptId: string) => void | Promise<void>;
 }
 
 function formatFileSize(bytes: number): string {
@@ -33,27 +43,48 @@ function formatFileSize(bytes: number): string {
 
 export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   departments,
+  hostels,
   onImportValidRows,
+  onImportStaffRows,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [entityType, setEntityType] = useState<'students' | 'staff'>('students');
   const [mode, setMode] = useState<'upload' | 'paste'>('upload');
   const [targetDeptId, setTargetDeptId] = useState<string>(departments[0]?.id ?? 'dept-cse');
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [parsing, setParsing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [pasteText, setPasteText] = useState('');
-  const [result, setResult] = useState<CsvParseSummary<ParsedStudentCsvRow> | null>(null);
+  const [studentResult, setStudentResult] = useState<CsvParseSummary<ParsedStudentCsvRow> | null>(null);
+  const [staffResult, setStaffResult] = useState<CsvParseSummary<ParsedFacultyStaffRow> | null>(null);
 
   const selectedDept = departments.find((d) => d.id === targetDeptId) ?? departments[0];
   const deptCode = selectedDept?.code ?? 'CSE';
+  const isStaff = entityType === 'staff';
+
+  const resetInputs = () => {
+    setSelectedFile(null);
+    setPasteText('');
+    setStudentResult(null);
+    setStaffResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleEntitySwitch = (next: 'students' | 'staff') => {
+    if (next === entityType) return;
+    setEntityType(next);
+    resetInputs();
+  };
 
   const handleDownloadTemplate = () => {
-    const csv = buildStudentTemplateCsv(deptCode);
+    const csv = isStaff ? buildFacultyStaffTemplateCsv(deptCode) : buildStudentTemplateCsv(deptCode);
+    const filename = isStaff ? 'hiet_faculty_staff_template.csv' : 'hiet_student_import_template.csv';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'hiet_student_import_template.csv';
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -63,9 +94,14 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   const processFile = async (file: File) => {
     setSelectedFile(file);
     setParsing(true);
-    const summary = await parseStudentSpreadsheetFile(file);
+    if (isStaff) {
+      const summary = await parseFacultyStaffSpreadsheetFile(file, hostels);
+      setStaffResult(summary);
+    } else {
+      const summary = await parseStudentSpreadsheetFile(file);
+      setStudentResult(summary);
+    }
     setParsing(false);
-    setResult(summary);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -80,41 +116,87 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
     if (file) void processFile(file);
   };
 
-  const handleClearFile = () => {
-    setSelectedFile(null);
-    setResult(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
   const handlePasteChange = (next: string) => {
     setPasteText(next);
     if (!next.trim()) {
-      setResult(null);
+      setStudentResult(null);
+      setStaffResult(null);
       return;
     }
-    setResult(parseStudentImportCsv(next));
+    if (isStaff) {
+      setStaffResult(parseFacultyStaffCsv(next, hostels));
+    } else {
+      setStudentResult(parseStudentImportCsv(next));
+    }
   };
 
-  const handleImport = () => {
-    if (!result || result.valid.length === 0) return;
-    onImportValidRows(result.valid, targetDeptId);
-    handleClearFile();
-    setPasteText('');
+  const handleImport = async () => {
+    if (isStaff) {
+      if (!staffResult || staffResult.valid.length === 0) return;
+      setImporting(true);
+      await onImportStaffRows(staffResult.valid, targetDeptId);
+      setImporting(false);
+      resetInputs();
+      return;
+    }
+    if (!studentResult || studentResult.valid.length === 0) return;
+    onImportValidRows(studentResult.valid, targetDeptId);
+    resetInputs();
   };
 
-  const validCount = result?.valid.length ?? 0;
-  const errorCount = result?.errors.length ?? 0;
+  const validCount = isStaff ? staffResult?.valid.length ?? 0 : studentResult?.valid.length ?? 0;
+  const errors = isStaff ? staffResult?.errors ?? [] : studentResult?.errors ?? [];
+  const errorCount = errors.length;
+  const hasResult = Boolean(isStaff ? staffResult : studentResult);
 
   return (
     <Card className="p-5 space-y-4 dark:bg-[#121620] dark:border-[#232A3B] dark:text-slate-100">
-      {/* Top Header + 1-Click Template Download */}
+      {/* Top Import Type Switcher: Students | Faculty & Staff */}
+      <div
+        role="tablist"
+        aria-label="Bulk import record type"
+        className="grid grid-cols-2 p-1 rounded-2xl bg-[#F8FAFC] dark:bg-[#1A202E] border border-[#E2E8F0] dark:border-[#2A3347]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isStaff}
+          onClick={() => handleEntitySwitch('students')}
+          className={cn(
+            'py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer',
+            !isStaff
+              ? 'bg-[#0A192F] text-white dark:bg-white dark:text-[#090B10] shadow-sm'
+              : 'text-[#475569] dark:text-[#A1AEBF] hover:text-[#090D16] dark:hover:text-white'
+          )}
+        >
+          Students
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isStaff}
+          onClick={() => handleEntitySwitch('staff')}
+          className={cn(
+            'py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer',
+            isStaff
+              ? 'bg-[#0A192F] text-white dark:bg-white dark:text-[#090B10] shadow-sm'
+              : 'text-[#475569] dark:text-[#A1AEBF] hover:text-[#090D16] dark:hover:text-white'
+          )}
+        >
+          Faculty &amp; Staff
+        </button>
+      </div>
+
+      {/* Header + 1-Click Template Download */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#232A3B] pb-4">
         <div className="space-y-1">
           <h2 className="text-sm sm:text-base font-extrabold text-[#090D16] dark:text-slate-100">
-            Bulk Student Import
+            {isStaff ? 'Bulk Faculty & Staff Import' : 'Bulk Student Import'}
           </h2>
           <p className="text-[11px] text-[#475569] dark:text-[#A1AEBF]">
-            Download the template, fill student rows in Excel or Google Sheets, and upload directly.
+            {isStaff
+              ? 'Import teachers, HODs, wardens, security guards, and library staff with multi-role assignments.'
+              : 'Download the template, fill student rows in Excel or Google Sheets, and upload directly.'}
           </p>
         </div>
 
@@ -130,7 +212,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         </Button>
       </div>
 
-      {/* Mode Switcher + Target Department */}
+      {/* Input Mode Switcher + Default Department */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
           role="tablist"
@@ -143,7 +225,8 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
             aria-selected={mode === 'upload'}
             onClick={() => {
               setMode('upload');
-              setResult(null);
+              setStudentResult(null);
+              setStaffResult(null);
             }}
             className={cn(
               'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
@@ -160,7 +243,14 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
             aria-selected={mode === 'paste'}
             onClick={() => {
               setMode('paste');
-              setResult(pasteText.trim() ? parseStudentImportCsv(pasteText) : null);
+              if (!pasteText.trim()) {
+                setStudentResult(null);
+                setStaffResult(null);
+              } else if (isStaff) {
+                setStaffResult(parseFacultyStaffCsv(pasteText, hostels));
+              } else {
+                setStudentResult(parseStudentImportCsv(pasteText));
+              }
             }}
             className={cn(
               'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
@@ -181,7 +271,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         >
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
-              Target: {d.code} Dept
+              Default: {d.code} Dept
             </option>
           ))}
         </Select>
@@ -196,7 +286,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
             accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             onChange={handleFileChange}
             className="hidden"
-            aria-label="Upload student CSV or Excel file"
+            aria-label={isStaff ? 'Upload faculty or staff CSV or Excel file' : 'Upload student CSV or Excel file'}
           />
 
           {!selectedFile ? (
@@ -262,7 +352,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={handleClearFile}
+                  onClick={resetInputs}
                   aria-label="Remove selected file"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
@@ -272,12 +362,15 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
           )}
         </div>
       ) : (
-        /* Mode 2: Optional Paste CSV Fallback */
         <div className="space-y-2">
           <Textarea
             value={pasteText}
             onChange={(e) => handlePasteChange(e.target.value)}
-            placeholder="Paste CSV text including the header row..."
+            placeholder={
+              isStaff
+                ? 'Paste staff CSV text including the header row...'
+                : 'Paste student CSV text including the header row...'
+            }
             className="font-mono min-h-[140px] dark:bg-[#1A202E] dark:border-[#2A3347] dark:text-slate-100"
           />
           <p className="text-[11px] text-[#475569] dark:text-[#A1AEBF]">
@@ -286,18 +379,36 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         </div>
       )}
 
-      <AdvancedDisclosure label="Required columns & allowed values">
-        <p className="font-mono text-[11px] text-[#475569] dark:text-[#A1AEBF] leading-relaxed break-all">
-          {STUDENT_IMPORT_HEADERS.join(', ')}
-        </p>
-        <p className="text-[11px] text-[#475569] dark:text-[#A1AEBF] mt-1.5">
-          <strong>residence_type:</strong> day_scholar or hosteler • <strong>gender:</strong> male, female, or other •{' '}
-          <strong>semester:</strong> 1 to 8
-        </p>
+      {/* Required Columns & Allowed Values */}
+      <AdvancedDisclosure label="Required columns & allowed values" defaultOpen={isStaff}>
+        {isStaff ? (
+          <div className="space-y-1.5 text-[11px] text-[#475569] dark:text-[#A1AEBF] leading-relaxed">
+            <p className="font-mono break-all">
+              {FACULTY_STAFF_IMPORT_HEADERS.join(', ')}
+            </p>
+            <p>
+              <strong>Allowed roles</strong> (separate multiple roles with <code className="font-mono">|</code> or{' '}
+              <code className="font-mono">;</code>, e.g. <code className="font-mono">faculty|hod|warden</code>):{' '}
+              <span className="font-mono">{ALLOWED_STAFF_ROLES.join(', ')}</span>
+            </p>
+            <p>
+              <strong>gender:</strong> male, female, or other • <strong>branch_code</strong> and{' '}
+              <strong>hostel_name</strong> are optional (used when faculty, HOD, or warden scopes apply).
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1.5 text-[11px] text-[#475569] dark:text-[#A1AEBF] leading-relaxed">
+            <p className="font-mono break-all">{STUDENT_IMPORT_HEADERS.join(', ')}</p>
+            <p>
+              <strong>residence_type:</strong> day_scholar or hosteler • <strong>gender:</strong> male, female, or
+              other • <strong>semester:</strong> 1 to 8
+            </p>
+          </div>
+        )}
       </AdvancedDisclosure>
 
-      {/* Validation Summary & Compact Preview (shown only after file/text is entered) */}
-      {result && (
+      {/* Validation Summary & Compact Preview */}
+      {hasResult && (
         <div className="space-y-3 pt-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="safe">
@@ -310,9 +421,9 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
             )}
           </div>
 
-          {validCount > 0 && (
+          {!isStaff && studentResult && studentResult.valid.length > 0 && (
             <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2A3347] overflow-hidden">
-              <div className="bg-[#F8FAFC] dark:bg-[#1A202E] px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#2A3347] flex items-center justify-between">
+              <div className="bg-[#F8FAFC] dark:bg-[#1A202E] px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#2A3347]">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1AEBF]">
                   Preview ({Math.min(5, validCount)} of {validCount} valid students)
                 </span>
@@ -327,11 +438,8 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {result.valid.slice(0, 5).map((row) => (
-                      <tr
-                        key={row.roll_no}
-                        className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232A3B]"
-                      >
+                    {studentResult.valid.slice(0, 5).map((row) => (
+                      <tr key={row.roll_no} className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232A3B]">
                         <td className="py-2.5 px-3.5 font-mono text-[11px] font-bold text-[#090D16] dark:text-slate-100 whitespace-nowrap">
                           {row.roll_no}
                         </td>
@@ -351,15 +459,62 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
             </div>
           )}
 
+          {isStaff && staffResult && staffResult.valid.length > 0 && (
+            <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2A3347] overflow-hidden">
+              <div className="bg-[#F8FAFC] dark:bg-[#1A202E] px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#2A3347]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1AEBF]">
+                  Preview ({Math.min(5, validCount)} of {validCount} valid staff accounts)
+                </span>
+              </div>
+              <div className="overflow-x-auto bg-white dark:bg-[#121620]">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] dark:border-[#232A3B] text-[10px] uppercase tracking-wider text-[#475569] dark:text-[#A1AEBF]">
+                      <th className="py-2 px-3.5 font-bold">Employee ID</th>
+                      <th className="py-2 px-3.5 font-bold">Name</th>
+                      <th className="py-2 px-3.5 font-bold">Roles</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {staffResult.valid.slice(0, 5).map((row) => (
+                      <tr key={row.employee_id} className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232A3B]">
+                        <td className="py-2.5 px-3.5 font-mono text-[11px] font-bold text-[#090D16] dark:text-slate-100 whitespace-nowrap">
+                          {row.employee_id}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-[#090D16] dark:text-slate-100 font-semibold">
+                          {row.full_name}
+                          {row.designation && (
+                            <span className="block text-[10px] font-normal text-[#475569] dark:text-[#A1AEBF]">
+                              {row.designation}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3.5">
+                          <div className="flex flex-wrap gap-1">
+                            {row.roles.map((r) => (
+                              <Badge key={r} tone="navy">
+                                {ROLE_LABELS[r]}
+                              </Badge>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {errorCount > 0 && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626] space-y-1">
-              {result.errors.slice(0, 8).map((err) => (
+              {errors.slice(0, 8).map((err) => (
                 <p key={`${err.row}-${err.message}`}>
                   <strong>Row {err.row}:</strong> {err.message}
                 </p>
               ))}
-              {result.errors.length > 8 && (
-                <p className="font-semibold">+{result.errors.length - 8} more row errors found.</p>
+              {errors.length > 8 && (
+                <p className="font-semibold">+{errors.length - 8} more row errors found.</p>
               )}
             </div>
           )}
@@ -371,12 +526,18 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         type="button"
         variant="primary"
         className="w-full h-11 rounded-xl"
-        disabled={validCount === 0 || parsing}
-        onClick={handleImport}
+        disabled={validCount === 0 || parsing || importing}
+        onClick={() => void handleImport()}
       >
         <Upload className="w-4 h-4" />
         <span>
-          {validCount === 0
+          {importing
+            ? 'Importing...'
+            : isStaff
+            ? validCount === 0
+              ? 'Import Valid Staff'
+              : `Import ${validCount} Valid Staff`
+            : validCount === 0
             ? 'Import Valid Students'
             : `Import ${validCount} Valid ${validCount === 1 ? 'Student' : 'Students'}`}
         </span>

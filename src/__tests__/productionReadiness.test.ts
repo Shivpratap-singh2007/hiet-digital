@@ -13,7 +13,12 @@ import {
   withTimeout,
 } from '@/lib/resilience';
 import { GENERIC_AUTH_ERROR, validateSafeExternalUrl } from '@/lib/securityGuards';
-import { buildStudentTemplateCsv, parseStudentImportCsv } from '@/lib/csvParser';
+import {
+  buildFacultyStaffTemplateCsv,
+  buildStudentTemplateCsv,
+  parseFacultyStaffCsv,
+  parseStudentImportCsv,
+} from '@/lib/csvParser';
 import { campusService } from '@/services/campusService';
 
 describe('Core app reliability & security checks', () => {
@@ -127,5 +132,31 @@ describe('Core app reliability & security checks', () => {
     expect(res.valid[0].full_name).toBe('Sharma, Kabir');
     expect(res.errors).toHaveLength(1);
     expect(res.errors[0].row).toBe(3);
+  });
+
+  it('parses multi-role Faculty & Staff CSV and enforces duplicate ID & Boys/Girls hostel isolation', () => {
+    const hostels = [
+      { id: 'hst-boys-b', code: 'BOYS-HOSTEL-B', name: 'Boys Hostel Block B', hostelType: 'boys' as const },
+      { id: 'hst-girls-a', code: 'GIRLS-HOSTEL-A', name: 'Girls Hostel Block A', hostelType: 'girls' as const },
+    ];
+    const template = buildFacultyStaffTemplateCsv('CSE');
+    const ok = parseFacultyStaffCsv(template, hostels);
+    expect(ok.errors).toHaveLength(0);
+    expect(ok.valid).toHaveLength(2);
+    expect(ok.valid[0].roles).toEqual(['faculty', 'hod', 'warden']);
+    expect(ok.valid[0].matched_hostel_id).toBe('hst-boys-b');
+    expect(ok.valid[1].roles).toEqual(['security_guard']);
+
+    const bad = [
+      'employee_id,full_name,email,phone,gender,roles,branch_code,hostel_name,designation',
+      'EMP-1,Semicolon User,u1@hiet.ac.in,+91 90000 00001,female,faculty;class_incharge,CSE,,Lecturer',
+      'EMP-1,Duplicate ID,u2@hiet.ac.in,+91 90000 00002,male,faculty,CSE,,Lecturer',
+      'EMP-3,Bad Role,u3@hiet.ac.in,+91 90000 00003,male,superboss,CSE,,Unknown',
+      'EMP-4,Cross Gender,u4@hiet.ac.in,+91 90000 00004,male,warden,CSE,Girls Hostel Block A,Warden',
+    ].join('\n');
+    const checked = parseFacultyStaffCsv(bad, hostels);
+    expect(checked.valid).toHaveLength(1);
+    expect(checked.valid[0].roles).toEqual(['faculty', 'class_incharge']);
+    expect(checked.errors).toHaveLength(3);
   });
 });
