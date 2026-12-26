@@ -17,6 +17,17 @@
     scroll-behavior: smooth;
   }
 
+  /* Keyboard accessibility: crisp focus ring on Tab focus */
+  *:focus-visible {
+    outline: 2px solid #1D3B66;
+    outline-offset: 2px;
+  }
+
+  /* Sunlight readability: strengthen secondary slate text contrast (>= 7:1 on white) */
+  html:not(.dark) .text-\[\#475569\] {
+    color: #334155;
+  }
+
   .font-mono,
   code,
   kbd {
@@ -159,6 +170,18 @@ html.dark .bg-slate-100 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  main {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
   .animate-page-in,
   .animate-sheet-up,
   .animate-fade-in,

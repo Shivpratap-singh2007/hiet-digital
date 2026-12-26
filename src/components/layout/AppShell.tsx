@@ -6,7 +6,9 @@ import { NavySidebar } from '@/components/layout/NavySidebar';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { CommandSearchModal } from '@/components/layout/CommandSearchModal';
+import { ModuleErrorBoundary } from '@/components/ui/ModuleErrorBoundary';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useScrollRestoration } from '@/hooks/useScrollRestoration';
 import { cn } from '@/lib/cn';
 
 export const AppShell: React.FC = () => {
@@ -15,6 +17,7 @@ export const AppShell: React.FC = () => {
   const isOnline = useOnlineStatus();
   const location = useLocation();
   const isReelsDashboard = location.pathname === '/app/dashboard';
+  useScrollRestoration(!isReelsDashboard);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -57,9 +60,18 @@ export const AppShell: React.FC = () => {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3.5 py-4 sm:p-6 pb-28 lg:pb-8 min-w-0">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#0A192F] focus:text-white focus:text-xs focus:font-bold"
+        >
+          Skip to main content
+        </a>
+
+        <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-7xl mx-auto px-3.5 py-4 sm:p-6 pb-28 lg:pb-8 min-w-0 focus:outline-none">
           <div key={location.pathname} className="animate-page-in">
-            <Outlet />
+            <ModuleErrorBoundary moduleName={location.pathname}>
+              <Outlet />
+            </ModuleErrorBoundary>
           </div>
         </main>
 

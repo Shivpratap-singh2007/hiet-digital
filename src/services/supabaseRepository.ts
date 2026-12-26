@@ -1,10 +1,11 @@
 import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { getIstDateString } from '@/lib/istDate';
 import { toSupabaseRange } from '@/lib/pagination';
-import { CircuitBreaker, traceRequest } from '@/lib/resilience';
+import { CircuitBreaker, InFlightDeduplicator, traceRequest, withRetryBackoff } from '@/lib/resilience';
 import type { BonusCategory, LeaveCategory } from '@/types';
 
 const upstreamBreaker = new CircuitBreaker(3, 15_000);
+const inflightDeduper = new InFlightDeduplicator();
 const DEFAULT_TIMEOUT_MS = 8000;
 
 function requireClient() {
@@ -344,26 +345,32 @@ export const supabaseRepository = {
 
   async fetchReferenceTablesLive() {
     const client = requireClient();
-    return upstreamBreaker.execute(() =>
-      traceRequest(
-        'reference.bootstrap',
-        async () => {
-          const [departments, hostels, zones, notices, books] = await Promise.all([
-            client.from('departments').select('*').order('code'),
-            client.from('hostels').select('*').order('code'),
-            client.from('campus_zones').select('*').order('name'),
-            client.from('notices').select('*').order('created_at', { ascending: false }).limit(50),
-            client.from('library_books').select('*').order('title').range(0, 49),
-          ]);
-          return {
-            departments: departments.data ?? [],
-            hostels: hostels.data ?? [],
-            zones: zones.data ?? [],
-            notices: notices.data ?? [],
-            books: books.data ?? [],
-          };
-        },
-        DEFAULT_TIMEOUT_MS
+    return inflightDeduper.run('reference.bootstrap', () =>
+      upstreamBreaker.execute(() =>
+        withRetryBackoff(
+          () =>
+            traceRequest(
+              'reference.bootstrap',
+              async () => {
+                const [departments, hostels, zones, notices, books] = await Promise.all([
+                  client.from('departments').select('*').order('code'),
+                  client.from('hostels').select('*').order('code'),
+                  client.from('campus_zones').select('*').order('name'),
+                  client.from('notices').select('*').order('created_at', { ascending: false }).limit(50),
+                  client.from('library_books').select('*').order('title').range(0, 49),
+                ]);
+                return {
+                  departments: departments.data ?? [],
+                  hostels: hostels.data ?? [],
+                  zones: zones.data ?? [],
+                  notices: notices.data ?? [],
+                  books: books.data ?? [],
+                };
+              },
+              DEFAULT_TIMEOUT_MS
+            ),
+          { maxAttempts: 2, baseDelayMs: 200 }
+        )
       )
     );
   },

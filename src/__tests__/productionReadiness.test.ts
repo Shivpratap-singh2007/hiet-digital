@@ -4,17 +4,28 @@ import { isFeatureEnabled, setFeatureFlag } from '@/config/featureFlags';
 import { captureError, getCapturedErrors } from '@/lib/errorTracker';
 import { paginateArray, toSupabaseRange } from '@/lib/pagination';
 import {
+  BackpressureError,
   CircuitBreaker,
+  ConcurrencyLimiter,
   IdempotencyStore,
+  InFlightDeduplicator,
   SlidingWindowRateLimiter,
   TimeoutError,
   createIdempotencyKey,
   createTraceparent,
   getLatencyPercentiles,
   logger,
+  withRetryBackoff,
   withTimeout,
 } from '@/lib/resilience';
+import { validateUploadFile } from '@/lib/uploadValidator';
+import { computeVirtualWindow } from '@/components/ui/VirtualList';
 import { campusService } from '@/services/campusService';
+import {
+  DeadLetterQueue,
+  validateServerComplaintPayload,
+  verifyCsrfToken,
+} from '../../server/gateway/securityHardening';
 import { verifyWebhookSignature } from '../../server/gateway/webhookVerify';
 
 describe('Production hardening & scale primitives', () => {
@@ -210,5 +221,87 @@ describe('Production hardening & scale primitives', () => {
       expect(isFeatureEnabled('canteen_preorder')).toBe(true);
     }
     expect(isFeatureEnabled('canteen_preorder')).toBe(true);
+  });
+
+  it('retries with exponential backoff, deduplicates in-flight calls, and sheds load via backpressure', async () => {
+    let attempts = 0;
+    const delays: number[] = [];
+    const value = await withRetryBackoff(
+      async () => {
+        attempts += 1;
+        if (attempts < 3) throw new Error('transient');
+        return 'ok';
+      },
+      { maxAttempts: 3, baseDelayMs: 50, sleepFn: async (ms) => { delays.push(ms); } }
+    );
+    expect(value).toBe('ok');
+    expect(attempts).toBe(3);
+    expect(delays.length).toBe(2);
+    expect(delays[1]).toBeGreaterThan(delays[0]);
+
+    const deduper = new InFlightDeduplicator();
+    let remoteCalls = 0;
+    const [a, b] = await Promise.all([
+      deduper.run('same-key', async () => {
+        remoteCalls += 1;
+        await new Promise((r) => setTimeout(r, 15));
+        return 'shared';
+      }),
+      deduper.run('same-key', async () => {
+        remoteCalls += 1;
+        return 'duplicate';
+      }),
+    ]);
+    expect(a).toBe('shared');
+    expect(b).toBe('shared');
+    expect(remoteCalls).toBe(1);
+
+    const limiter = new ConcurrencyLimiter(1, 0);
+    let release!: () => void;
+    const hold = limiter.run(() => new Promise<string>((r) => { release = () => r('done'); }));
+    await expect(limiter.run(async () => 'overflow')).rejects.toBeInstanceOf(BackpressureError);
+    release();
+    await expect(hold).resolves.toBe('done');
+  });
+
+  it('validates uploads, virtual windows, CSRF tokens, server payloads, and DLQ replay', async () => {
+    expect(validateUploadFile({ name: 'medical.pdf', type: 'application/pdf', size: 1024 }, 'medical-certs-bucket').ok).toBe(true);
+    expect(validateUploadFile({ name: 'shell.php.pdf', type: 'application/pdf', size: 1024 }, 'medical-certs-bucket').ok).toBe(false);
+    expect(validateUploadFile({ name: 'xss.svg', type: 'image/svg+xml', size: 1024 }, 'avatars-bucket').ok).toBe(false);
+    expect(validateUploadFile({ name: 'huge.png', type: 'image/png', size: 9 * 1024 * 1024 }, 'avatars-bucket').ok).toBe(false);
+
+    const win = computeVirtualWindow({ totalItems: 1000, itemHeight: 50, containerHeight: 300, scrollTop: 500, overscan: 2 });
+    expect(win.startIndex).toBe(8);
+    expect(win.totalHeight).toBe(50000);
+    expect(win.offsetY).toBe(400);
+
+    expect(
+      verifyCsrfToken({
+        cookieToken: 'abc123',
+        headerToken: 'abc123',
+        originHeader: 'https://hiet-digital.vercel.app',
+        allowedOrigins: ['https://hiet-digital.vercel.app'],
+      })
+    ).toEqual({ valid: true });
+    expect(
+      verifyCsrfToken({
+        cookieToken: 'abc123',
+        headerToken: 'abc123',
+        originHeader: 'https://evil.example',
+        allowedOrigins: ['https://hiet-digital.vercel.app'],
+      })
+    ).toEqual({ valid: false, reason: 'origin_blocked' });
+
+    expect(validateServerComplaintPayload({ category: 'Academic', priority: 'low', description: 'short', isAnonymous: true }).ok).toBe(false);
+    expect(validateServerComplaintPayload({ category: 'Academic', priority: 'medium', description: 'Projector bulb flickering in LH-101.', isAnonymous: true }).ok).toBe(true);
+
+    const dlq = new DeadLetterQueue<{ id: number }>(2);
+    dlq.enqueue({ id: 'job-1', type: 'sms', payload: { id: 42 } });
+    expect(await dlq.processNext(async () => { throw new Error('fail-1'); })).toBe('retried');
+    expect(await dlq.processNext(async () => { throw new Error('fail-2'); })).toBe('dead_lettered');
+    expect(dlq.getDeadLetters()).toHaveLength(1);
+    expect(dlq.replayDeadLetter('job-1')).toBe(true);
+    expect(await dlq.processNext(async () => undefined)).toBe('processed');
+    expect(dlq.getDeadLetters()).toHaveLength(0);
   });
 });

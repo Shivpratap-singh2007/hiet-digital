@@ -17,13 +17,14 @@ export const Button: React.FC<ButtonProps> = ({
   size = 'md',
   className,
   children,
+  onClick,
   ...props
 }) => {
   const variants = {
     primary: 'bg-[#172A46] hover:bg-[#1D3B66] text-white border border-transparent shadow-sm',
     dark: 'bg-[#090D16] hover:bg-[#0A192F] text-white border border-transparent shadow-sm',
     outline: 'bg-white hover:bg-[#F8FAFC] text-[#090D16] border border-[#E2E8F0] hover:border-[#0A192F]/40',
-    ghost: 'bg-transparent hover:bg-slate-100 text-[#475569] hover:text-[#090D16]',
+    ghost: 'bg-transparent hover:bg-slate-100 text-[#334155] hover:text-[#090D16]',
     danger: 'bg-[#DC2626] hover:bg-red-700 text-white border border-transparent',
   };
 
@@ -33,10 +34,24 @@ export const Button: React.FC<ButtonProps> = ({
     lg: 'min-h-[48px] sm:h-11 px-5 text-sm rounded-2xl sm:rounded-xl',
   };
 
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    // Tactile haptic micro-feedback on supported mobile devices (respecting reduced-motion)
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function' &&
+      typeof window !== 'undefined' &&
+      !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      navigator.vibrate(8);
+    }
+    onClick?.(e);
+  };
+
   return (
     <button
+      onClick={handleClick}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-bold transition-all active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3B66] focus-visible:ring-offset-1',
+        'inline-flex items-center justify-center gap-2 font-bold transition-all active:scale-[0.96] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3B66] focus-visible:ring-offset-1',
         variants[variant],
         sizes[size],
         className

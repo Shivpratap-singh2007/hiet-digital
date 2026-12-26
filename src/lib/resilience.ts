@@ -274,3 +274,104 @@ export class SlidingWindowRateLimiter {
     };
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Retry with Exponential Backoff + Jitter                                    */
+/* -------------------------------------------------------------------------- */
+export async function withRetryBackoff<T>(
+  fn: () => Promise<T>,
+  options: {
+    maxAttempts?: number;
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+    shouldRetry?: (err: unknown) => boolean;
+    sleepFn?: (ms: number) => Promise<void>;
+  } = {}
+): Promise<T> {
+  const {
+    maxAttempts = 3,
+    baseDelayMs = 150,
+    maxDelayMs = 2000,
+    shouldRetry = () => true,
+    sleepFn = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = options;
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxAttempts || !shouldRetry(err)) break;
+      const exp = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1));
+      const jitter = Math.floor(Math.random() * Math.max(10, Math.floor(exp * 0.25)));
+      await sleepFn(exp + jitter);
+    }
+  }
+  throw lastError;
+}
+
+/* -------------------------------------------------------------------------- */
+/* In-Flight Request Deduplicator (stops duplicate concurrent API calls)      */
+/* -------------------------------------------------------------------------- */
+export class InFlightDeduplicator {
+  private readonly inflight = new Map<string, Promise<unknown>>();
+
+  run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const existing = this.inflight.get(key);
+    if (existing) return existing as Promise<T>;
+
+    const promise = fn().finally(() => {
+      this.inflight.delete(key);
+    });
+    this.inflight.set(key, promise);
+    return promise;
+  }
+
+  getActiveCount(): number {
+    return this.inflight.size;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Backpressure / Bounded Concurrency Queue (sheds load instead of drowning)  */
+/* -------------------------------------------------------------------------- */
+export class BackpressureError extends Error {
+  readonly status = 429;
+  constructor(message = 'Server busy — queue capacity exceeded. Please retry shortly.') {
+    super(message);
+    this.name = 'BackpressureError';
+  }
+}
+
+export class ConcurrencyLimiter {
+  private running = 0;
+  private readonly queue: (() => void)[] = [];
+
+  constructor(
+    private readonly maxConcurrent: number,
+    private readonly maxQueueSize: number
+  ) {}
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.running >= this.maxConcurrent) {
+      if (this.queue.length >= this.maxQueueSize) {
+        throw new BackpressureError();
+      }
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    }
+
+    this.running += 1;
+    try {
+      return await fn();
+    } finally {
+      this.running -= 1;
+      const next = this.queue.shift();
+      if (next) next();
+    }
+  }
+
+  stats() {
+    return { running: this.running, queued: this.queue.length };
+  }
+}

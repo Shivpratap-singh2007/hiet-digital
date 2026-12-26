@@ -16,6 +16,8 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured && supabaseU
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        // Single-use PKCE flow for auth callbacks & password reset links
+        flowType: 'pkce',
       },
     })
   : null;

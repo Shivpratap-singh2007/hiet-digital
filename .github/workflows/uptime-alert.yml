@@ -1,0 +1,28 @@
+name: Uptime Alert Monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production health endpoint
+        run: |
+          BODY=$(curl --fail --silent --show-error --max-time 8 "https://hiet-digital.vercel.app/health.json")
+          echo "$BODY"
+          echo "$BODY" | grep -q '"status": "ok"' || echo "$BODY" | grep -q '"status":"ok"'
+      - name: Optional webhook alert on downtime
+        if: failure()
+        env:
+          UPTIME_WEBHOOK_URL: ${{ secrets.UPTIME_WEBHOOK_URL }}
+        run: |
+          if [ -n "$UPTIME_WEBHOOK_URL" ]; then
+            curl -X POST -H "Content-Type: application/json" \
+              -d '{"text":"ALERT: HIET Digital Campus production health check failed!"}' \
+              "$UPTIME_WEBHOOK_URL"
+          else
+            echo "Configure UPTIME_WEBHOOK_URL secret (Slack/Discord/PagerDuty) for instant phone alerts."
+          fi

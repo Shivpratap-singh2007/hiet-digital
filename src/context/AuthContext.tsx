@@ -31,23 +31,28 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function hydrateSupabaseAccount(authUserId: string, fallbackEmail: string): Promise<UserAccount | null> {
   if (!supabase) return null;
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, email, full_name, employee_code, phone, avatar_url, bound_device_id')
-    .eq('id', authUserId)
-    .maybeSingle();
+  // Execute profile, role assignments, and student profile queries in parallel (eliminates waterfall)
+  const [profileRes, rolesRes, studentRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, email, full_name, employee_code, phone, avatar_url, bound_device_id')
+      .eq('id', authUserId)
+      .maybeSingle(),
+    supabase
+      .from('user_roles')
+      .select('id, user_id, role, department_id, class_id, hostel_id, is_active')
+      .eq('user_id', authUserId)
+      .eq('is_active', true),
+    supabase
+      .from('student_profiles')
+      .select('*')
+      .eq('user_id', authUserId)
+      .maybeSingle(),
+  ]);
 
-  const { data: rolesData } = await supabase
-    .from('user_roles')
-    .select('id, user_id, role, department_id, class_id, hostel_id, is_active')
-    .eq('user_id', authUserId)
-    .eq('is_active', true);
-
-  const { data: studentData } = await supabase
-    .from('student_profiles')
-    .select('*')
-    .eq('user_id', authUserId)
-    .maybeSingle();
+  const profile = profileRes.data;
+  const rolesData = rolesRes.data;
+  const studentData = studentRes.data;
 
   if (!profile && (!rolesData || rolesData.length === 0)) {
     return null;

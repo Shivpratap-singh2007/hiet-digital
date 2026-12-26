@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { ModuleErrorBoundary } from '@/components/ui/ModuleErrorBoundary';
 import { cn } from '@/lib/cn';
 
 interface BottomSheetDrawerProps {
@@ -117,9 +118,9 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
           </div>
         </div>
 
-        {/* Isolated scrollable body */}
+        {/* Isolated scrollable body with module-level Error Boundary */}
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 min-h-0 bg-[#F8FAFC]">
-          {children}
+          <ModuleErrorBoundary moduleName={title}>{children}</ModuleErrorBoundary>
         </div>
       </div>
     </div>,
