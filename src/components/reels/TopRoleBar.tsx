@@ -1,9 +1,10 @@
 import React from 'react';
-import { Bell, LogOut, Moon, ShieldAlert, Sun } from 'lucide-react';
+import { Bell, Compass, Link2, LogOut, Moon, Search, ShieldAlert, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
+import { Tooltip } from '@/components/ui/Tooltip';
 import { cn } from '@/lib/cn';
 
 interface TopRoleBarProps {
@@ -13,6 +14,9 @@ interface TopRoleBarProps {
   currentTitle?: string;
   onOpenNotices: () => void;
   onOpenSos: () => void;
+  onOpenCommandSearch: () => void;
+  onCopyDeepLink: () => void;
+  onStartTour: () => void;
 }
 
 export const TopRoleBar: React.FC<TopRoleBarProps> = ({
@@ -22,6 +26,9 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
   currentTitle,
   onOpenNotices,
   onOpenSos,
+  onOpenCommandSearch,
+  onCopyDeepLink,
+  onStartTour,
 }) => {
   const navigate = useNavigate();
   const { logout } = useAuth();
@@ -66,34 +73,73 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
             <RoleSwitcher />
           </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all"
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={isDark ? 'Light mode' : 'Dark mode'}
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <Tooltip label="Search & actions (Ctrl + K)">
+            <button
+              type="button"
+              onClick={onOpenCommandSearch}
+              className="h-8 px-2 lg:px-2.5 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center gap-1.5 text-white lg:text-[#090D16] active:scale-95 transition-all cursor-pointer"
+              aria-label="Open command palette"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <kbd className="hidden xl:inline font-mono text-[10px] text-[#475569]">Ctrl K</kbd>
+            </button>
+          </Tooltip>
 
-          <button
-            type="button"
-            onClick={onOpenNotices}
-            className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all"
-            aria-label="Open Official Notices"
-          >
-            <Bell className="w-4 h-4" />
-          </button>
+          <Tooltip label="Copy link to this screen">
+            <button
+              type="button"
+              onClick={onCopyDeepLink}
+              className="hidden sm:flex w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all cursor-pointer"
+              aria-label="Copy deep link"
+            >
+              <Link2 className="w-4 h-4" />
+            </button>
+          </Tooltip>
 
-          <button
-            type="button"
-            onClick={onOpenSos}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-[10px] font-extrabold tracking-wide active:scale-95 transition-all"
-            aria-label="Open Emergency SOS & Medical Leave"
-          >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>SOS</span>
-          </button>
+          <Tooltip label="Guided tour">
+            <button
+              type="button"
+              onClick={onStartTour}
+              className="hidden sm:flex w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all cursor-pointer"
+              aria-label="Start onboarding tour"
+            >
+              <Compass className="w-4 h-4" />
+            </button>
+          </Tooltip>
+
+          <Tooltip label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all cursor-pointer"
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </Tooltip>
+
+          <Tooltip label="Official notices">
+            <button
+              type="button"
+              onClick={onOpenNotices}
+              className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 lg:bg-[#F8FAFC] lg:hover:bg-slate-100 lg:border lg:border-[#E2E8F0] flex items-center justify-center text-white lg:text-[#090D16] active:scale-95 transition-all cursor-pointer"
+              aria-label="Open Official Notices"
+            >
+              <Bell className="w-4 h-4" />
+            </button>
+          </Tooltip>
+
+          <Tooltip label="Emergency SOS & Medical Leave">
+            <button
+              type="button"
+              onClick={onOpenSos}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-[10px] font-extrabold tracking-wide active:scale-95 transition-all cursor-pointer"
+              aria-label="Open Emergency SOS & Medical Leave"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>SOS</span>
+            </button>
+          </Tooltip>
 
           <button
             type="button"

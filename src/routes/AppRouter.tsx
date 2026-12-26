@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { RoleGuard } from '@/routes/RoleGuard';
 import { ResidenceGuard } from '@/routes/ResidenceGuard';
+import { AdminAccessGateway } from '@/components/auth/AdminAccessGateway';
 import { SkeletonBlock } from '@/components/ui/Primitives';
 
 import { LoginPage } from '@/pages/LoginPage';
@@ -173,7 +174,9 @@ export const AppRouter: React.FC = () => {
               path="admin-setup"
               element={
                 <RoleGuard allowedRoles={['admin', 'principal']}>
-                  <AdminSetupPage />
+                  <AdminAccessGateway>
+                    <AdminSetupPage />
+                  </AdminAccessGateway>
                 </RoleGuard>
               }
             />

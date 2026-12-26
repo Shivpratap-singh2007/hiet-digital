@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronLeft, Download, GraduationCap, LogOut, Moon, Search, ShieldAlert, Sun, WifiOff } from 'lucide-react';
+import { Bell, ChevronLeft, Download, GraduationCap, Link2, LogOut, Moon, Search, ShieldAlert, Sun, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useTheme } from '@/context/ThemeContext';
 import { getNavigationForActiveRole } from '@/components/layout/navigationConfig';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
+import { Tooltip } from '@/components/ui/Tooltip';
+import { useToast } from '@/components/ui/ToastProvider';
 import { Button } from '@/components/ui/Primitives';
 import { formatIstClock } from '@/lib/istDate';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
@@ -22,8 +24,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
   const location = useLocation();
   const { canInstall, installApp } = usePwaInstall();
   const { isDark, toggleTheme } = useTheme();
+  const { pushToast } = useToast();
   const isOnline = useOnlineStatus();
   const [clock, setClock] = useState(() => formatIstClock());
+
+  const handleCopyDeepLink = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(window.location.href);
+      pushToast('Deep Link Copied', 'Anyone authorized can open this exact screen.', 'success');
+    }
+  };
 
   useEffect(() => {
     const id = setInterval(() => setClock(formatIstClock()), 1000);
@@ -159,24 +169,39 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
               <span>Install App</span>
             </Button>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => navigate('/app/notices')}
-            aria-label="Campus Notices"
-          >
-            <Bell className="w-4 h-4" />
-          </Button>
+          <Tooltip label="Copy deep link">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={handleCopyDeepLink}
+              aria-label="Copy link to this page"
+            >
+              <Link2 className="w-4 h-4" />
+            </Button>
+          </Tooltip>
+          <Tooltip label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </Button>
+          </Tooltip>
+          <Tooltip label="Campus notices">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => navigate('/app/notices')}
+              aria-label="Campus Notices"
+            >
+              <Bell className="w-4 h-4" />
+            </Button>
+          </Tooltip>
           {user && (
             <Button
               type="button"

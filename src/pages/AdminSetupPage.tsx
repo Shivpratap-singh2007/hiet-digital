@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import {
   Building2,
+  CheckSquare,
   Cpu,
   Upload,
   Plus,
   RotateCcw,
+  Square,
   Users,
   ShieldCheck,
 } from 'lucide-react';
@@ -21,6 +23,9 @@ import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { parseStudentImportCsv } from '@/lib/csvParser';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
+import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
+import { AuditLogViewerCard } from '@/components/auth/AuditLogViewerCard';
+import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -47,6 +52,7 @@ export const AdminSetupPage: React.FC = () => {
   const [newDeptName, setNewDeptName] = useState('');
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [csvResult, setCsvResult] = useState<ReturnType<typeof parseStudentImportCsv> | null>(null);
+  const [selectedDevices, setSelectedDevices] = useState<string[]>([]);
 
   React.useEffect(() => {
     return subscribeFeatureFlags(() => setFlagsState(getAllFeatureFlags()));
@@ -345,7 +351,7 @@ export const AdminSetupPage: React.FC = () => {
 
       {activeTab === 'devices' && (
         <Card className="p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
             <div>
               <h2 className="text-sm font-extrabold text-[#090D16]">
                 Student Single-Device Anti-Proxy Lock Registry
@@ -354,39 +360,74 @@ export const AdminSetupPage: React.FC = () => {
                 Reset a student's bound Device ID only after verifying a lost or replaced smartphone.
               </p>
             </div>
-            <Badge tone="navy">
-              <ShieldCheck className="w-3 h-3" /> 1 Student / Phone Policy
-            </Badge>
-          </div>
-          <div className="space-y-2.5">
-            {studentAccounts.map((st) => (
-              <div
-                key={st.id}
-                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-xs font-extrabold text-[#090D16]">{st.fullName}</p>
-                  <p className="font-mono text-[11px] text-[#475569]">
-                    {st.studentProfile?.rollNo} • Device:{' '}
-                    <span className="font-bold text-[#090D16]">
-                      {st.boundDeviceId ?? 'Unbound (Ready for first scan)'}
-                    </span>
-                  </p>
-                </div>
+            <div className="flex items-center gap-2">
+              {selectedDevices.length > 0 && (
                 <Button
                   type="button"
                   size="sm"
-                  variant={st.boundDeviceId ? 'danger' : 'outline'}
-                  disabled={!st.boundDeviceId}
+                  variant="danger"
                   onClick={() => {
-                    campusService.resetBoundDeviceId(st.id);
-                    pushToast('Device ID Reset', `Cleared bound device for ${st.fullName}.`, 'success');
+                    selectedDevices.forEach((uid) => campusService.resetBoundDeviceId(uid));
+                    pushToast('Bulk Device Reset', `Cleared bound devices for ${selectedDevices.length} students.`, 'success');
+                    setSelectedDevices([]);
                   }}
                 >
-                  Reset Bound Device
+                  Reset Selected ({selectedDevices.length})
                 </Button>
-              </div>
-            ))}
+              )}
+              <Badge tone="navy">
+                <ShieldCheck className="w-3 h-3" /> 1 Student / Phone Policy
+              </Badge>
+            </div>
+          </div>
+          <div className="space-y-2.5">
+            {studentAccounts.map((st) => {
+              const checked = selectedDevices.includes(st.id);
+              return (
+                <div
+                  key={st.id}
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {st.boundDeviceId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedDevices((prev) =>
+                            prev.includes(st.id) ? prev.filter((id) => id !== st.id) : [...prev, st.id]
+                          )
+                        }
+                        className="text-[#0A192F] cursor-pointer"
+                        aria-label={`Select ${st.fullName}`}
+                      >
+                        {checked ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4 text-slate-400" />}
+                      </button>
+                    )}
+                    <div>
+                      <p className="text-xs font-extrabold text-[#090D16]">{st.fullName}</p>
+                      <p className="font-mono text-[11px] text-[#475569]">
+                        {st.studentProfile?.rollNo} • Device:{' '}
+                        <span className="font-bold text-[#090D16]">
+                          {st.boundDeviceId ?? 'Unbound (Ready for first scan)'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={st.boundDeviceId ? 'danger' : 'outline'}
+                    disabled={!st.boundDeviceId}
+                    onClick={() => {
+                      campusService.resetBoundDeviceId(st.id);
+                      pushToast('Device ID Reset', `Cleared bound device for ${st.fullName}.`, 'success');
+                    }}
+                  >
+                    Reset Bound Device
+                  </Button>
+                </div>
+              );
+            })}
           </div>
         </Card>
       )}
@@ -407,6 +448,11 @@ export const AdminSetupPage: React.FC = () => {
               <option value="ece">Target: ECE Dept</option>
             </Select>
           </div>
+          <AdvancedDisclosure label="Show required CSV headers & format notes">
+            <p className="font-mono text-[11px] text-[#475569] leading-relaxed">
+              roll_no, full_name, email, branch_code, semester, section, residence_type (day_scholar | hosteler), gender (male | female), parent_phone
+            </p>
+          </AdvancedDisclosure>
           <Textarea
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
@@ -440,6 +486,8 @@ export const AdminSetupPage: React.FC = () => {
       {activeTab === 'security' && (
         <div className="space-y-5">
           <TwoFactorSetupCard />
+          <ActiveDevicesCard />
+          <AuditLogViewerCard />
 
           <Card className="p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2.5">

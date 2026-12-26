@@ -6,6 +6,7 @@ import { useRole } from '@/context/RoleContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { getNavigationForActiveRole, type NavItem } from '@/components/layout/navigationConfig';
 import { BottomSheetDrawer } from '@/components/reels/BottomSheetDrawer';
+import { FilterChips } from '@/components/ui/FilterChips';
 import type { ReelSlideDef } from '@/components/reels/types';
 import { cn } from '@/lib/cn';
 
@@ -87,6 +88,7 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
 }) => {
   const { activeRole, isDayScholar, isHosteler } = useRole();
   const [query, setQuery] = useState('');
+  const [sectionFilter, setSectionFilter] = useState('ALL');
   const debouncedQuery = useDebounce(query, 150);
 
   const tabs = useMemo(
@@ -94,7 +96,7 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
     [slides, activeRole, isHosteler]
   );
 
-  const groupedModules = useMemo(() => {
+  const uniqueModules = useMemo(() => {
     const plan = getNavigationForActiveRole(activeRole, isDayScholar);
     const all = [...plan.primaryTabs, ...plan.moreItems];
     const seen = new Set<string>();
@@ -105,13 +107,27 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
       seen.add(item.path);
       unique.push(item);
     }
+    return unique;
+  }, [activeRole, isDayScholar]);
 
+  const sectionChips = useMemo(() => {
+    const sections = Array.from(new Set(uniqueModules.map((m) => m.section)));
+    return [
+      { value: 'ALL', label: 'All', count: uniqueModules.length },
+      ...sections.map((sec) => ({
+        value: sec,
+        label: sec,
+        count: uniqueModules.filter((m) => m.section === sec).length,
+      })),
+    ];
+  }, [uniqueModules]);
+
+  const groupedModules = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
-    const filtered = !q
-      ? unique
-      : unique.filter(
-          (i) => i.label.toLowerCase().includes(q) || i.section.toLowerCase().includes(q)
-        );
+    const filtered = uniqueModules.filter((i) => {
+      if (sectionFilter !== 'ALL' && i.section !== sectionFilter) return false;
+      return !q || i.label.toLowerCase().includes(q) || i.section.toLowerCase().includes(q);
+    });
 
     const groups: { section: string; items: NavItem[] }[] = [];
     for (const item of filtered) {
@@ -123,7 +139,7 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
       grp.items.push(item);
     }
     return groups;
-  }, [activeRole, isDayScholar, debouncedQuery]);
+  }, [uniqueModules, debouncedQuery, sectionFilter]);
 
   return (
     <>
@@ -195,14 +211,22 @@ export const AllModulesJumpDrawer: React.FC<AllModulesJumpDrawerProps> = ({
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-5">
-          {/* Search Filter */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search timetable, PYQs, bus, canteen, fees, library..."
-              className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-base sm:text-xs text-[#090D16] focus:outline-none focus:border-[#1D3B66]"
+          {/* Search Filter + Category Chips */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search timetable, PYQs, bus, canteen, fees, library..."
+                className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#E2E8F0] bg-white text-base sm:text-xs text-[#090D16] focus:outline-none focus:border-[#1D3B66]"
+              />
+            </div>
+            <FilterChips
+              ariaLabel="Filter campus service categories"
+              value={sectionFilter}
+              onChange={setSectionFilter}
+              options={sectionChips}
             />
           </div>
 

@@ -6,11 +6,14 @@ import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { getNavigationForActiveRole, type NavItem } from '@/components/layout/navigationConfig';
+import { CommandSearchModal } from '@/components/layout/CommandSearchModal';
 import { TopRoleBar } from '@/components/reels/TopRoleBar';
 import { AllModulesJumpDrawer } from '@/components/reels/AllModulesJumpDrawer';
 import { BottomSheetDrawer } from '@/components/reels/BottomSheetDrawer';
 import { ReelSlide } from '@/components/reels/ReelSlide';
 import { DynamicModuleSheetContent } from '@/components/reels/moduleRegistry';
+import { OnboardingTour, getOnboardingStorageKey } from '@/components/ui/OnboardingTour';
+import { useToast } from '@/components/ui/ToastProvider';
 import type { ReelRenderContext, ReelSlideDef } from '@/components/reels/types';
 import { cn } from '@/lib/cn';
 
@@ -32,12 +35,15 @@ export const ReelsFeedContainer: React.FC<ReelsFeedContainerProps> = ({ deckKey,
   const isOnline = useOnlineStatus();
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const { pushToast } = useToast();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [jumpOpen, setJumpOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [activeSheet, setActiveSheet] = useState<ActiveSheetState | null>(null);
 
-  const anyOverlayOpen = jumpOpen || Boolean(activeSheet);
+  const anyOverlayOpen = jumpOpen || commandOpen || tourOpen || Boolean(activeSheet);
 
   // Grouped campus modules right inside the desktop Deep Navy left sidebar
   const sidebarModuleGroups = useMemo(() => {
@@ -58,15 +64,80 @@ export const ReelsFeedContainer: React.FC<ReelsFeedContainerProps> = ({ deckKey,
     return groups;
   }, [activeRole, isDayScholar]);
 
-  // Reset cleanly to Slide 1 whenever active role / deck changes
+  // Global Ctrl+K / Cmd+K shortcut inside Reels Workspace
   useEffect(() => {
-    setActiveIndex(0);
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
+  // Show onboarding tour once per role on first visit
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const seen = window.localStorage.getItem(getOnboardingStorageKey(activeRole));
+    if (!seen) {
+      const t = setTimeout(() => setTourOpen(true), 450);
+      return () => clearTimeout(t);
+    }
+  }, [activeRole]);
+
+  // Reset cleanly or jump to deep-linked ?slide=<id> when active role / deck changes
+  useEffect(() => {
     setActiveSheet(null);
     setJumpOpen(false);
+    const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    const slideParam = params.get('slide');
+    const targetIdx = slideParam
+      ? Math.max(
+          0,
+          slides.findIndex((s, i) => s.id === slideParam || String(i) === slideParam)
+        )
+      : 0;
+    setActiveIndex(targetIdx);
     if (scrollerRef.current) {
-      scrollerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      const node = scrollerRef.current.querySelector<HTMLElement>(`[data-slide-index="${targetIdx}"]`);
+      if (node && targetIdx > 0) {
+        node.scrollIntoView({ behavior: 'auto', block: 'start' });
+      } else {
+        scrollerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    }
+    const modParam = params.get('module');
+    if (modParam && modParam.startsWith('/app/')) {
+      setActiveSheet({
+        title: 'Shared Campus Module',
+        subtitle: `${APP_META.name} • Deep Link`,
+        content: <DynamicModuleSheetContent path={modParam} />,
+      });
     }
   }, [deckKey]);
+
+  // Keep URL query synced with active slide for instant shareable deep links
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const slideId = slides[activeIndex]?.id;
+    if (!slideId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('slide', slideId);
+    window.history.replaceState(null, '', url.toString());
+  }, [activeIndex, slides]);
+
+  const handleCopyDeepLink = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (slides[activeIndex]?.id) {
+      url.searchParams.set('slide', slides[activeIndex].id);
+    }
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(url.toString());
+      pushToast('Deep Link Copied', 'Send this URL so others open the exact same slide.', 'success');
+    }
+  }, [activeIndex, slides, pushToast]);
 
   // Synchronize activeIndex with touch swipes, mouse wheel, and sidebar jumps
   useEffect(() => {
@@ -329,6 +400,9 @@ export const ReelsFeedContainer: React.FC<ReelsFeedContainerProps> = ({ deckKey,
           currentTitle={slides[activeIndex]?.title}
           onOpenNotices={() => openModuleSheet('/app/notices', 'Official Notices & Broadcasts')}
           onOpenSos={() => openModuleSheet('/app/health-leave', 'Emergency SOS & Medical Leave')}
+          onOpenCommandSearch={() => setCommandOpen(true)}
+          onCopyDeepLink={handleCopyDeepLink}
+          onStartTour={() => setTourOpen(true)}
         />
 
         {!isOnline && (
@@ -372,6 +446,20 @@ export const ReelsFeedContainer: React.FC<ReelsFeedContainerProps> = ({ deckKey,
       >
         {activeSheet?.content}
       </BottomSheetDrawer>
+
+      <CommandSearchModal
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        onOpenModule={openModuleSheet}
+        onStartTour={() => setTourOpen(true)}
+        onCopyLink={handleCopyDeepLink}
+      />
+
+      <OnboardingTour
+        role={activeRole}
+        isOpen={tourOpen}
+        onClose={() => setTourOpen(false)}
+      />
     </div>
   );
 };

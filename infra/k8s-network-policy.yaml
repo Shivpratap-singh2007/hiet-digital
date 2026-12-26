@@ -1,0 +1,47 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hiet-digital-egress-and-mtls
+  namespace: production
+spec:
+  podSelector:
+    matchLabels:
+      app: hiet-digital-web
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Accept ingress only from the mTLS-terminating ingress controller
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-system
+      ports:
+        - protocol: TCP
+          port: 8443
+  egress:
+    # Allow cluster DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow HTTPS egress strictly to external APIs (Supabase/Fonts) on 443
+    # Block private RFC1918 & cloud metadata IP ranges to prevent SSRF / exfiltration
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6543

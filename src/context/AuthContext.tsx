@@ -1,5 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
+import { getOrCreateDeviceId } from '@/lib/deviceId';
+import { GENERIC_AUTH_ERROR } from '@/lib/securityGuards';
+import { detectDeviceLabel } from '@/components/auth/ActiveDevicesCard';
 import { campusService } from '@/services/campusService';
 import type { AppRole } from '@/config/constants';
 import type { HostelType, StudentProfile, UserAccount, UserRoleAssignment } from '@/types';
@@ -192,6 +195,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const liveAccount = await hydrateSupabaseAccount(data.user.id, data.user.email ?? clean);
         if (liveAccount) {
+          // Track active device asynchronously for remote session visibility & revocation
+          void supabase
+            .from('user_devices')
+            .upsert(
+              {
+                user_id: data.user.id,
+                device_id: getOrCreateDeviceId(),
+                device_label: detectDeviceLabel(),
+                user_agent: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 300) : null,
+                last_active_at: new Date().toISOString(),
+                is_revoked: false,
+              },
+              { onConflict: 'user_id,device_id' }
+            )
+            .then(() => undefined, () => undefined);
           window.localStorage.removeItem(ACTIVE_ROLE_KEY);
           window.localStorage.removeItem(SESSION_KEY);
           campusService.setLiveSession(true, liveAccount.id);
@@ -199,14 +217,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { success: true };
         }
       }
-      // If demo mode is disabled for production launch, return the real Supabase error
+      // Single unified auth error text stops attackers from enumerating valid accounts
       if (!DEMO_ENABLED) {
-        return { success: false, error: error?.message ?? 'Invalid college credentials.' };
+        return { success: false, error: GENERIC_AUTH_ERROR };
       }
     }
 
     if (!DEMO_ENABLED) {
-      return { success: false, error: 'Please sign in with your registered college email address.' };
+      return { success: false, error: GENERIC_AUTH_ERROR };
     }
 
     // Match Demo Seeded Persona (password: Hiet@12345 or demo)
@@ -217,12 +235,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (a.studentProfile?.rollNo && a.studentProfile.rollNo.toLowerCase() === clean)
     );
 
-    if (!demoAccount) {
-      return { success: false, error: 'No matching account found. Use a Demo Mode card below to preview roles.' };
-    }
-
-    if (password !== 'Hiet@12345' && password !== 'demo') {
-      return { success: false, error: 'Invalid password (use Hiet@12345 for seeded demo personas).' };
+    if (!demoAccount || (password !== 'Hiet@12345' && password !== 'demo')) {
+      return { success: false, error: GENERIC_AUTH_ERROR };
     }
 
     window.localStorage.removeItem(ACTIVE_ROLE_KEY);

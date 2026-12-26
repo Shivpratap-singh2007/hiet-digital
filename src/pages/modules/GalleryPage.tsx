@@ -3,6 +3,7 @@ import { Image as ImageIcon, Plus } from 'lucide-react';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
+import { validateSafeExternalUrl } from '@/lib/securityGuards';
 import type { GalleryPhoto } from '@/types';
 import { useToast } from '@/components/ui/ToastProvider';
 import { Badge, Button, Card, Input, Modal, PageHeader, Select, SkeletonBlock } from '@/components/ui/Primitives';
@@ -41,12 +42,17 @@ export const GalleryPage: React.FC = () => {
   const handleAddPhoto = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newUrl.trim()) return;
+    const urlCheck = validateSafeExternalUrl(newUrl, { allowHttp: false });
+    if (!urlCheck.ok || !urlCheck.normalizedUrl) {
+      pushToast('Blocked Unsafe URL', urlCheck.reason ?? 'Only valid HTTPS public image URLs are allowed.', 'error');
+      return;
+    }
     campusService.mutate((draft) => {
       draft.galleryPhotos.unshift({
         id: `gal-${Date.now()}`,
         title: newTitle,
         category: newCat,
-        imageUrl: newUrl,
+        imageUrl: urlCheck.normalizedUrl!,
         caption: newCaption || 'HIET Shahpur institutional campus showcase',
       });
     });
