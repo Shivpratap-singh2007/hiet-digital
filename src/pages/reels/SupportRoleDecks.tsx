@@ -179,7 +179,7 @@ export const useAdminReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolea
               type="button"
               variant="primary"
               className="w-full h-12 rounded-2xl"
-              onClick={() => ctx.openModuleSheet('/app/admin-setup', 'Multi-Role Matrix')}
+              onClick={() => ctx.openModuleSheet('/app/admin-setup?tab=roles', 'Multi-Role Matrix')}
             >
               <span>Manage Staff Roles</span>
               <ArrowRight className="w-4 h-4" />
@@ -245,7 +245,7 @@ export const useAdminReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolea
               type="button"
               variant="primary"
               className="w-full h-12 rounded-2xl"
-              onClick={() => ctx.openModuleSheet('/app/admin-setup', 'Bulk CSV & Device Reset')}
+              onClick={() => ctx.openModuleSheet('/app/admin-setup?tab=csv', 'Bulk CSV & Device Reset')}
             >
               <span>Launch Import &amp; Device Tools</span>
               <ArrowRight className="w-4 h-4" />

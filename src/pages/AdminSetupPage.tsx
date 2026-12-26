@@ -21,11 +21,11 @@ import {
 import { getCapturedErrors } from '@/lib/errorTracker';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
-import { parseStudentImportCsv } from '@/lib/csvParser';
+import type { ParsedStudentCsvRow } from '@/lib/csvParser';
+import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
 import { AuditLogViewerCard } from '@/components/auth/AuditLogViewerCard';
-import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -33,25 +33,19 @@ import {
   Card,
   Input,
   PageHeader,
-  Select,
   SkeletonBlock,
-  Textarea,
 } from '@/components/ui/Primitives';
 
-const SAMPLE_CSV = `roll_no,full_name,email,branch_code,semester,section,residence_type,gender,parent_phone
-HIET-CSE-2026-019,Rohan Thakur,rohan.cse19@hiet.ac.in,CSE,1,A,day_scholar,male,+91 94180 55119
-HIET-CSE-2026-020,Ananya Sharma,ananya.cse20@hiet.ac.in,CSE,1,A,hosteler,female,+91 94180 55120`;
+export type AdminSetupTab = 'masters' | 'roles' | 'devices' | 'csv' | 'security';
 
-export const AdminSetupPage: React.FC = () => {
+export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initialTab = 'masters' }) => {
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'masters' | 'roles' | 'devices' | 'csv' | 'security'>('masters');
+  const [activeTab, setActiveTab] = useState<AdminSetupTab>(initialTab);
   const [flagsState, setFlagsState] = useState<Record<string, boolean>>(() => getAllFeatureFlags());
   const [newDeptCode, setNewDeptCode] = useState('');
   const [newDeptName, setNewDeptName] = useState('');
-  const [csvText, setCsvText] = useState(SAMPLE_CSV);
-  const [csvResult, setCsvResult] = useState<ReturnType<typeof parseStudentImportCsv> | null>(null);
   const [selectedDevices, setSelectedDevices] = useState<string[]>([]);
 
   React.useEffect(() => {
@@ -119,16 +113,10 @@ export const AdminSetupPage: React.FC = () => {
     pushToast('Role Matrix Updated', `Updated ${ROLE_LABELS[role]} assignment.`, 'success');
   };
 
-  const handleRunCsvImport = () => {
-    const parsed = parseStudentImportCsv(csvText);
-    setCsvResult(parsed);
-    if (parsed.valid.length === 0) {
-      pushToast('CSV Validation Failed', 'Fix row validation errors first.', 'error');
-      return;
-    }
-
+  const handleImportValidStudents = (rows: ParsedStudentCsvRow[], targetDeptId: string) => {
+    const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     campusService.mutate((draft) => {
-      parsed.valid.forEach((row) => {
+      rows.forEach((row) => {
         const exists = draft.accounts.some(
           (a) => a.studentProfile?.rollNo.toLowerCase() === row.roll_no.toLowerCase()
         );
@@ -150,8 +138,8 @@ export const AdminSetupPage: React.FC = () => {
             studentProfile: {
               userId: uid,
               rollNo: row.roll_no,
-              departmentId: 'dept-cse',
-              branchCode: row.branch_code,
+              departmentId: targetDept?.id ?? 'dept-cse',
+              branchCode: row.branch_code || targetDept?.code || 'CSE',
               classId: 'cls-cse-1a',
               semester: row.semester,
               section: row.section,
@@ -174,7 +162,11 @@ export const AdminSetupPage: React.FC = () => {
       });
     });
 
-    pushToast('Bulk Student Import Complete', `Validated & imported ${parsed.valid.length} student rows.`, 'success');
+    pushToast(
+      'Bulk Student Import Complete',
+      `Imported ${rows.length} valid ${rows.length === 1 ? 'student' : 'students'} into ${targetDept?.code ?? 'CSE'}.`,
+      'success'
+    );
   };
 
   return (
@@ -433,54 +425,10 @@ export const AdminSetupPage: React.FC = () => {
       )}
 
       {activeTab === 'csv' && (
-        <Card className="p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
-            <div>
-              <h2 className="text-sm font-extrabold text-[#090D16]">
-                Bulk Student CSV Import (Auto-Validated)
-              </h2>
-              <p className="text-[11px] text-[#475569]">
-                Required headers: roll_no, full_name, email, branch_code, semester, section, residence_type, gender, parent_phone
-              </p>
-            </div>
-            <Select className="w-48" defaultValue="cse">
-              <option value="cse">Target: CSE Dept</option>
-              <option value="ece">Target: ECE Dept</option>
-            </Select>
-          </div>
-          <AdvancedDisclosure label="Show required CSV headers & format notes">
-            <p className="font-mono text-[11px] text-[#475569] leading-relaxed">
-              roll_no, full_name, email, branch_code, semester, section, residence_type (day_scholar | hosteler), gender (male | female), parent_phone
-            </p>
-          </AdvancedDisclosure>
-          <Textarea
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            className="font-mono min-h-[140px]"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <Button type="button" variant="primary" onClick={handleRunCsvImport}>
-              <Upload className="w-4 h-4" /> Validate & Import CSV Rows
-            </Button>
-            {csvResult && (
-              <div className="flex items-center gap-2 text-xs">
-                <Badge tone="safe">{csvResult.valid.length} Valid</Badge>
-                {csvResult.errors.length > 0 && (
-                  <Badge tone="critical">{csvResult.errors.length} Errors</Badge>
-                )}
-              </div>
-            )}
-          </div>
-          {csvResult && csvResult.errors.length > 0 && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626] space-y-1">
-              {csvResult.errors.map((err) => (
-                <p key={err.row}>
-                  Row {err.row}: {err.message}
-                </p>
-              ))}
-            </div>
-          )}
-        </Card>
+        <BulkStudentImportCard
+          departments={snapshot.departments}
+          onImportValidRows={handleImportValidStudents}
+        />
       )}
 
       {activeTab === 'security' && (

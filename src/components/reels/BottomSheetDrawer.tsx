@@ -79,7 +79,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
     >
       <div
         className={cn(
-          'w-full bg-white text-[#090D16] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E2E8F0] flex flex-col overflow-hidden animate-sheet-up',
+          'w-full bg-white text-[#090D16] dark:bg-[#121620] dark:text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E2E8F0] dark:border-[#232A3B] flex flex-col overflow-hidden animate-sheet-up',
           tall ? 'max-h-[90dvh] h-[86dvh] sm:h-auto sm:max-h-[88dvh]' : 'max-h-[85dvh]',
           maxWidthClass
         )}
@@ -92,7 +92,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
       >
         {/* Drag handle & Navy Header (swipe down here to dismiss) */}
         <div
-          className="bg-[#0A192F] text-white shrink-0 select-none touch-none"
+          className="bg-[#0A192F] dark:bg-[#0C0F16] dark:border-b dark:border-[#232A3B] text-white shrink-0 select-none touch-none"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
@@ -119,7 +119,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
         </div>
 
         {/* Isolated scrollable body with module-level Error Boundary */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 min-h-0 bg-[#F8FAFC]">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 min-h-0 bg-[#F8FAFC] dark:bg-[#090B10]">
           <ModuleErrorBoundary moduleName={title}>{children}</ModuleErrorBoundary>
         </div>
       </div>

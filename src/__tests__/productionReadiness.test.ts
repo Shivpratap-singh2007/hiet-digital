@@ -13,6 +13,7 @@ import {
   withTimeout,
 } from '@/lib/resilience';
 import { GENERIC_AUTH_ERROR, validateSafeExternalUrl } from '@/lib/securityGuards';
+import { buildStudentTemplateCsv, parseStudentImportCsv } from '@/lib/csvParser';
 import { campusService } from '@/services/campusService';
 
 describe('Core app reliability & security checks', () => {
@@ -105,5 +106,26 @@ describe('Core app reliability & security checks', () => {
     } else {
       expect(isFeatureEnabled('canteen_preorder')).toBe(true);
     }
+  });
+
+  it('builds valid downloadable student CSV templates and parses quoted/invalid rows accurately', () => {
+    const template = buildStudentTemplateCsv('ECE');
+    const parsed = parseStudentImportCsv(template);
+    expect(parsed.errors).toHaveLength(0);
+    expect(parsed.valid).toHaveLength(2);
+    expect(parsed.valid[0].branch_code).toBe('ECE');
+    expect(parsed.valid[0].residence_type).toBe('hosteler');
+    expect(parsed.valid[1].residence_type).toBe('day_scholar');
+
+    const withQuotedAndBad = [
+      'roll_no,full_name,email,branch_code,semester,section,residence_type,gender,parent_phone',
+      'HIET-CSE-2026-099,"Sharma, Kabir",kabir@hiet.ac.in,CSE,2,A,hosteler,male,+91 94180 11111',
+      'HIET-CSE-2026-100,Bad Email,not-an-email,CSE,9,A,hosteler,male,+91 94180 22222',
+    ].join('\n');
+    const res = parseStudentImportCsv(withQuotedAndBad);
+    expect(res.valid).toHaveLength(1);
+    expect(res.valid[0].full_name).toBe('Sharma, Kabir');
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors[0].row).toBe(3);
   });
 });

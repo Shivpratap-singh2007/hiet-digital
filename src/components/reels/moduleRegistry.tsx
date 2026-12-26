@@ -1,6 +1,10 @@
 import React, { Suspense, lazy } from 'react';
 import { SkeletonBlock } from '@/components/ui/Primitives';
 
+const AdminSetupPage = lazy(() =>
+  import('@/pages/AdminSetupPage').then((m) => ({ default: m.AdminSetupPage }))
+);
+
 const MODULE_MAP: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
   '/app/id-card': lazy(() => import('@/pages/modules/IdCardPage').then((m) => ({ default: m.IdCardPage }))),
   '/app/attendance': lazy(() => import('@/pages/modules/AttendancePage').then((m) => ({ default: m.AttendancePage }))),
@@ -42,7 +46,26 @@ const MODULE_MAP: Record<string, React.LazyExoticComponent<React.ComponentType>>
 };
 
 export const DynamicModuleSheetContent: React.FC<{ path: string }> = ({ path }) => {
-  const Component = MODULE_MAP[path];
+  const [basePath, queryStr] = path.split('?');
+  const params = new URLSearchParams(queryStr ?? '');
+  const tab = params.get('tab') as 'masters' | 'roles' | 'devices' | 'csv' | 'security' | null;
+
+  if (basePath === '/app/admin-setup') {
+    return (
+      <Suspense
+        fallback={
+          <div className="space-y-3">
+            <SkeletonBlock className="h-16 w-full" />
+            <SkeletonBlock className="h-32 w-full" />
+          </div>
+        }
+      >
+        <AdminSetupPage initialTab={tab ?? 'masters'} />
+      </Suspense>
+    );
+  }
+
+  const Component = MODULE_MAP[basePath];
   if (!Component) {
     return (
       <div className="p-6 text-center text-xs text-[#475569]">
