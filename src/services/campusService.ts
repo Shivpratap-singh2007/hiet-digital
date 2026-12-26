@@ -580,9 +580,10 @@ export const campusService = {
     category: string;
     priority: 'low' | 'medium' | 'urgent';
     description: string;
+    skipLiveSync?: boolean;
   }) {
     const store = loadStore();
-    store.complaints.unshift({
+    const record = {
       id: `cmp-${Date.now()}`,
       trackingCode: `GRV-2026-${Math.floor(100 + Math.random() * 899)}`,
       isAnonymous: params.isAnonymous,
@@ -592,14 +593,15 @@ export const campusService = {
       category: params.category,
       priority: params.priority,
       description: params.description,
-      status: 'open',
+      status: 'open' as const,
       createdAt: new Date().toISOString(),
-    });
+    };
+    store.complaints.unshift(record);
     saveStore({ ...store });
-    if (liveSessionActive && liveActorUserId) {
+    if (!params.skipLiveSync && liveSessionActive && liveActorUserId) {
       supabaseRepository
         .submitComplaintLive({
-          trackingCode: store.complaints[0].trackingCode,
+          trackingCode: record.trackingCode,
           isAnonymous: params.isAnonymous,
           submittedBy: liveActorUserId,
           category: params.category,
@@ -608,6 +610,7 @@ export const campusService = {
         })
         .catch(() => {});
     }
+    return record;
   },
 
   verifySecurityQrPass(params: { token: string; action: 'exit' | 'entry'; guardName: string }) {
@@ -713,6 +716,7 @@ export const campusService = {
     isEmergency: boolean;
     expiresAt?: string;
     publishedByName: string;
+    skipLiveSync?: boolean;
   }) {
     const store = loadStore();
     store.notices.unshift({
@@ -727,7 +731,7 @@ export const campusService = {
       createdAt: new Date().toISOString(),
     });
     saveStore({ ...store });
-    if (liveSessionActive) {
+    if (!params.skipLiveSync && liveSessionActive) {
       supabaseRepository
         .publishNoticeLive({
           title: params.title,

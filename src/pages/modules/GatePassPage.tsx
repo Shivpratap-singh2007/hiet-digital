@@ -5,6 +5,7 @@ import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { QrCodeCard } from '@/components/widgets/QrCodeCard';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -24,6 +25,7 @@ export const GatePassPage: React.FC = () => {
   const [destination, setDestination] = useState('');
   const [reason, setReason] = useState('');
   const [expectedReturn, setExpectedReturn] = useState('03:30 PM');
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-72" />;
@@ -33,26 +35,28 @@ export const GatePassPage: React.FC = () => {
     ? snapshot.gatePasses.filter((g) => g.studentUserId === user.id)
     : snapshot.gatePasses;
 
-  const handleRequestPass = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!destination.trim() || !reason.trim()) return;
+  const handleRequestPass = (): SaveResult => {
+    if (!destination.trim() || !reason.trim()) {
+      return { ok: false, error: 'Please fill in both destination and exit reason.' };
+    }
+    const trackingToken = `GP-${Date.now().toString().slice(-6)}`;
     campusService.mutate((draft) => {
       draft.gatePasses.unshift({
         id: `gp-${Date.now()}`,
         studentUserId: user.id,
         studentName: user.fullName,
         rollNo: user.studentProfile?.rollNo ?? 'HIET-STU',
-        destination,
-        reason,
+        destination: destination.trim(),
+        reason: reason.trim(),
         requestedExit: 'Now (IST)',
         expectedReturn,
         status: 'pending',
-        verificationToken: `GP-${Date.now().toString().slice(-6)}`,
+        verificationToken: trackingToken,
       });
     });
-    pushToast('Gate Pass Requested', 'Awaiting Faculty / Class In-Charge approval.', 'success');
     setDestination('');
     setReason('');
+    return { ok: true, message: `Saved • Token ${trackingToken}` };
   };
 
   const reviewPass = (id: string, status: 'approved' | 'rejected' | 'revoked') => {
@@ -79,28 +83,35 @@ export const GatePassPage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-[#0A192F]" /> Request Gate Exit Pass
           </h2>
-          <form onSubmit={handleRequestPass} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <Input
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              placeholder="Destination (e.g. Shahpur Bank)"
-              required
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Input
+                value={destination}
+                onChange={(e) => setDestination(e.target.value)}
+                placeholder="Destination (e.g. Shahpur Bank)"
+                required
+              />
+              <Input
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Reason for leaving campus"
+                required
+              />
+              <Input
+                value={expectedReturn}
+                onChange={(e) => setExpectedReturn(e.target.value)}
+                placeholder="Expected Return Time"
+              />
+            </div>
+            <SaveActionBar
+              guardKey="gate-pass-request"
+              label="Save & Submit"
+              isDirty={Boolean(destination.trim() || reason.trim())}
+              disabled={!destination.trim() || !reason.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleRequestPass}
             />
-            <Input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for leaving campus"
-              required
-            />
-            <Input
-              value={expectedReturn}
-              onChange={(e) => setExpectedReturn(e.target.value)}
-              placeholder="Expected Return Time"
-            />
-            <Button type="submit" variant="primary">
-              Submit Request
-            </Button>
-          </form>
+          </div>
         </Card>
       )}
 

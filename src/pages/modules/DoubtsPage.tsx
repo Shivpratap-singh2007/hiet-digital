@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { HelpCircle, MessageSquare, Paperclip, Send } from 'lucide-react';
+import { HelpCircle, MessageSquare, Paperclip } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -21,6 +22,7 @@ export const DoubtsPage: React.FC = () => {
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const [subjectCode, setSubjectCode] = useState('BTCS104');
   const [question, setQuestion] = useState('');
@@ -40,16 +42,18 @@ export const DoubtsPage: React.FC = () => {
       return true;
     });
 
-  const handleSubmitDoubt = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!question.trim()) return;
+  const handleSubmitDoubt = (): SaveResult => {
+    if (!question.trim()) {
+      return { ok: false, error: 'Please write your question before sending.' };
+    }
+    const trackingId = `DBT-${Date.now().toString().slice(-5)}`;
     campusService.mutate((draft) => {
       draft.doubts.unshift({
-        id: `dbt-${Date.now()}`,
+        id: trackingId,
         subjectCode,
         studentUserId: user.id,
         studentName: user.fullName,
-        question,
+        question: question.trim(),
         attachmentName: attachmentName || undefined,
         isPublishedFaq: false,
         isResolved: false,
@@ -57,14 +61,14 @@ export const DoubtsPage: React.FC = () => {
         replies: [],
       });
     });
-    pushToast('Doubt Submitted', 'Sent privately to course faculty.', 'success');
     setQuestion('');
     setAttachmentName('');
+    return { ok: true, message: `Saved • Ref ${trackingId}` };
   };
 
-  const handleReply = (doubtId: string) => {
+  const handleReply = (doubtId: string): SaveResult => {
     const msg = replyDraft[doubtId]?.trim();
-    if (!msg) return;
+    if (!msg) return { ok: false, error: 'Please enter a reply message.' };
     campusService.mutate((draft) => {
       const target = draft.doubts.find((d) => d.id === doubtId);
       if (target) {
@@ -78,7 +82,7 @@ export const DoubtsPage: React.FC = () => {
       }
     });
     setReplyDraft((p) => ({ ...p, [doubtId]: '' }));
-    pushToast('Reply Posted', 'Answer added to doubt thread.', 'success');
+    return { ok: true, message: 'Reply Saved' };
   };
 
   const toggleFaq = (doubtId: string) => {
@@ -117,7 +121,7 @@ export const DoubtsPage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] flex items-center gap-1.5">
             <HelpCircle className="w-4 h-4 text-[#0A192F]" /> Ask a Subject Question
           </h2>
-          <form onSubmit={handleSubmitDoubt} className="space-y-3">
+          <div className="space-y-3">
             <div className="flex flex-wrap gap-3 items-center">
               <Select value={subjectCode} onChange={(e) => setSubjectCode(e.target.value)} className="sm:w-64">
                 {snapshot.subjects.map((s) => (
@@ -143,10 +147,15 @@ export const DoubtsPage: React.FC = () => {
               placeholder="Explain your conceptual doubt or numerical step..."
               required
             />
-            <Button type="submit" variant="primary">
-              <Send className="w-4 h-4" /> Send to Faculty
-            </Button>
-          </form>
+            <SaveActionBar
+              guardKey="doubt-submit"
+              label="Save & Submit"
+              isDirty={Boolean(question.trim() || attachmentName)}
+              disabled={!question.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleSubmitDoubt}
+            />
+          </div>
         </Card>
       )}
 
@@ -192,18 +201,22 @@ export const DoubtsPage: React.FC = () => {
                 )}
 
                 {(canReply || !isStudent) && (
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0]">
+                  <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
                     {canReply && (
                       <>
                         <Input
                           value={replyDraft[d.id] ?? ''}
                           onChange={(e) => setReplyDraft((p) => ({ ...p, [d.id]: e.target.value }))}
                           placeholder={isStudent ? 'Add follow-up note...' : 'Write faculty reply...'}
-                          className="flex-1 min-w-[200px]"
                         />
-                        <Button type="button" size="sm" variant="primary" onClick={() => handleReply(d.id)}>
-                          Post Reply
-                        </Button>
+                        <SaveActionBar
+                          guardKey={`doubt-reply-${d.id}`}
+                          label="Save Reply"
+                          isDirty={Boolean(replyDraft[d.id]?.trim())}
+                          disabled={!replyDraft[d.id]?.trim()}
+                          isPreviewMode={isPreviewMode}
+                          onSave={() => handleReply(d.id)}
+                        />
                       </>
                     )}
                     {!isStudent && (

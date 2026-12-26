@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
 import { RoleProvider } from '@/context/RoleContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { UnsavedChangesProvider } from '@/context/UnsavedChangesContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { AppRouter } from '@/routes/AppRouter';
 import { syncFeatureFlagsFromSupabase } from '@/config/featureFlags';
@@ -80,7 +81,9 @@ export const App: React.FC = () => {
           <AuthProvider>
             <RoleProvider>
               <ToastProvider>
-                <AppRouter />
+                <UnsavedChangesProvider>
+                  <AppRouter />
+                </UnsavedChangesProvider>
               </ToastProvider>
             </RoleProvider>
           </AuthProvider>

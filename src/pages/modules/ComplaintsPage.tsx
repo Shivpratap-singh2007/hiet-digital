@@ -6,13 +6,13 @@ import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { useDraftAutosave } from '@/hooks/useDraftAutosave';
 import { paginateArray } from '@/lib/pagination';
 import { campusService } from '@/services/campusService';
+import { supabaseRepository } from '@/services/supabaseRepository';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import { StepWizard } from '@/components/ui/StepWizard';
 import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
-import { useToast } from '@/components/ui/ToastProvider';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import {
   Badge,
-  Button,
   Card,
   Input,
   PageHeader,
@@ -45,7 +45,7 @@ export const ComplaintsPage: React.FC = () => {
   const { user } = useAuth();
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const {
     value: draft,
@@ -69,32 +69,54 @@ export const ComplaintsPage: React.FC = () => {
   );
   const pagedComplaints = paginateArray(visibleComplaints, page, 5);
 
-  const handleSubmitComplaint = () => {
+  const handleSubmitComplaint = async (): Promise<SaveResult> => {
     if (draft.description.trim().length < 10) {
-      pushToast('Add More Detail', 'Please write at least 10 characters.', 'error');
       setStep(1);
-      return;
+      return { ok: false, error: 'Please write at least 10 characters so the officer can review clearly.' };
     }
-    campusService.submitComplaint({
+    const cleanDescription = draft.description.trim();
+    const isLive = !user.isDemo && campusService.isLiveSessionActive();
+    let trackingCode = `GRV-2026-${Math.floor(100 + Math.random() * 899)}`;
+    if (isLive) {
+      try {
+        await supabaseRepository.submitComplaintLive({
+          trackingCode,
+          isAnonymous: draft.isAnonymous,
+          submittedBy: user.id,
+          category: draft.category,
+          priority: draft.priority,
+          description: cleanDescription,
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Database rejected this complaint. Please verify connection and retry.',
+        };
+      }
+    }
+    const created = campusService.submitComplaint({
       isAnonymous: draft.isAnonymous,
       submittedBy: user.id,
       submittedByName: user.fullName,
       category: draft.category,
       priority: draft.priority,
-      description: draft.description,
+      description: cleanDescription,
+      skipLiveSync: isLive,
     });
-    pushToast(
-      'Grievance Logged',
-      draft.isAnonymous
-        ? 'Submitted with ZERO identity stored (submitted_by = NULL).'
-        : 'Submitted under your institutional profile.',
-      'success'
-    );
+    if (!isLive) {
+      trackingCode = created.trackingCode;
+    } else {
+      campusService.mutate((d) => {
+        const hit = d.complaints.find((c) => c.id === created.id);
+        if (hit) hit.trackingCode = trackingCode;
+      });
+    }
     clearDraft();
     setStep(0);
+    return { ok: true, message: `Saved • Tracking ${trackingCode}` };
   };
 
-  const handleUpdateStatus = (id: string, status: 'in_progress' | 'resolved') => {
+  const handleUpdateStatus = (id: string, status: 'in_progress' | 'resolved'): SaveResult => {
     campusService.mutate((d) => {
       const target = d.complaints.find((c) => c.id === id);
       if (target) {
@@ -106,7 +128,10 @@ export const ComplaintsPage: React.FC = () => {
             : 'Resolved by Grievance Redressal Officer.');
       }
     });
-    pushToast('Grievance Updated', `Ticket marked ${status.replace('_', ' ').toUpperCase()}.`, 'success');
+    return {
+      ok: true,
+      message: status === 'resolved' ? 'Resolved & Saved' : 'Review Status Saved',
+    };
   };
 
   const canProceed = step === 1 ? draft.description.trim().length >= 10 : true;
@@ -115,7 +140,7 @@ export const ComplaintsPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Campus Complaint Box & Grievance Redressal"
-        subtitle="3-step guided grievance form with autosaved drafts (anonymous stores submitted_by = NULL)"
+        subtitle="3-step guided grievance form with autosaved drafts and strict identity protection"
         badge="Feature 33"
       />
 
@@ -151,8 +176,7 @@ export const ComplaintsPage: React.FC = () => {
           currentStep={step}
           onStepChange={setStep}
           canProceed={canProceed}
-          onSubmit={handleSubmitComplaint}
-          submitLabel="Submit Grievance Ticket"
+          hideDefaultSubmit
         >
           {step === 0 && (
             <div className="space-y-3">
@@ -174,7 +198,7 @@ export const ComplaintsPage: React.FC = () => {
                   checked={draft.isAnonymous}
                   onChange={(e) => setDraft((p) => ({ ...p, isAnonymous: e.target.checked }))}
                 />
-                Hide My Identity (Anonymous — stores submitted_by = NULL)
+                Hide My Identity (Anonymous submission)
               </label>
               <AdvancedDisclosure
                 label="Priority & routing options"
@@ -209,17 +233,27 @@ export const ComplaintsPage: React.FC = () => {
           )}
 
           {step === 2 && (
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs">
-              <div className="flex flex-wrap gap-2">
-                <Badge tone="navy">{draft.category}</Badge>
-                <Badge tone={draft.priority === 'urgent' ? 'critical' : draft.priority === 'medium' ? 'pending' : 'neutral'}>
-                  {draft.priority.toUpperCase()}
-                </Badge>
-                <Badge tone={draft.isAnonymous ? 'safe' : 'neutral'}>
-                  {draft.isAnonymous ? 'Anonymous (NULL)' : user.fullName}
-                </Badge>
+            <div className="space-y-3">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2 text-xs">
+                <div className="flex flex-wrap gap-2">
+                  <Badge tone="navy">{draft.category}</Badge>
+                  <Badge tone={draft.priority === 'urgent' ? 'critical' : draft.priority === 'medium' ? 'pending' : 'neutral'}>
+                    {draft.priority.toUpperCase()}
+                  </Badge>
+                  <Badge tone={draft.isAnonymous ? 'safe' : 'neutral'}>
+                    {draft.isAnonymous ? 'Anonymous' : user.fullName}
+                  </Badge>
+                </div>
+                <p className="text-[#090D16] leading-relaxed whitespace-pre-wrap">{draft.description}</p>
               </div>
-              <p className="text-[#090D16] leading-relaxed whitespace-pre-wrap">{draft.description}</p>
+              <SaveActionBar
+                guardKey="complaint-wizard"
+                label="Save & Submit"
+                isDirty={draft.description.trim().length >= 10}
+                disabled={draft.description.trim().length < 10}
+                isPreviewMode={isPreviewMode}
+                onSave={handleSubmitComplaint}
+              />
             </div>
           )}
         </StepWizard>
@@ -242,7 +276,7 @@ export const ComplaintsPage: React.FC = () => {
             </div>
             <p className="text-xs font-semibold text-[#090D16]">{cmp.description}</p>
             <p className="font-mono text-[10px] text-[#475569]">
-              Reporter: {cmp.isAnonymous || !cmp.submittedByName ? 'Anonymous (submitted_by: NULL)' : cmp.submittedByName}
+              Reporter: {cmp.isAnonymous || !cmp.submittedByName ? 'Anonymous (Identity Hidden)' : cmp.submittedByName}
             </p>
             {cmp.resolutionNotes && (
               <p className="text-xs text-[#059669] font-semibold flex items-center gap-1">
@@ -250,21 +284,19 @@ export const ComplaintsPage: React.FC = () => {
               </p>
             )}
             {!isStudent && cmp.status !== 'resolved' && (
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
                 <Input
                   value={resolutionDraft[cmp.id] ?? ''}
                   onChange={(e) => setResolutionDraft((p) => ({ ...p, [cmp.id]: e.target.value }))}
                   placeholder="Action taken / officer remarks..."
-                  className="flex-1 min-w-[200px]"
                 />
-                {cmp.status === 'open' && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => handleUpdateStatus(cmp.id, 'in_progress')}>
-                    Start Review
-                  </Button>
-                )}
-                <Button type="button" size="sm" variant="primary" onClick={() => handleUpdateStatus(cmp.id, 'resolved')}>
-                  Mark Resolved
-                </Button>
+                <SaveActionBar
+                  guardKey={`complaint-resolve-${cmp.id}`}
+                  label={cmp.status === 'open' ? 'Save & Resolve Ticket' : 'Save Resolution'}
+                  isDirty={Boolean(resolutionDraft[cmp.id]?.trim())}
+                  isPreviewMode={isPreviewMode}
+                  onSave={() => handleUpdateStatus(cmp.id, 'resolved')}
+                />
               </div>
             )}
           </Card>

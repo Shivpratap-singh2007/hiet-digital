@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
-import { useToast } from '@/components/ui/ToastProvider';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import {
   Badge,
   Button,
@@ -20,7 +20,7 @@ export const MaintenancePage: React.FC = () => {
   const { user } = useAuth();
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'open' | 'assigned' | 'resolved'>('ALL');
   const [location, setLocation] = useState('');
@@ -37,14 +37,16 @@ export const MaintenancePage: React.FC = () => {
     (t) => statusFilter === 'ALL' || t.status === statusFilter
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!location.trim() || !description.trim()) return;
+  const handleSubmit = (): SaveResult => {
+    if (!location.trim() || !description.trim()) {
+      return { ok: false, error: 'Please specify both the location and issue description.' };
+    }
+    const ticketCode = `MNT-${Date.now().toString().slice(-5)}`;
     campusService.mutate((draft) => {
       draft.maintenanceTickets.unshift({
-        id: `mnt-${Date.now()}`,
-        location,
-        description,
+        id: ticketCode,
+        location: location.trim(),
+        description: description.trim(),
         priority,
         status: 'open',
         photoName: photoName || undefined,
@@ -52,24 +54,26 @@ export const MaintenancePage: React.FC = () => {
         createdAt: new Date().toISOString(),
       });
     });
-    pushToast('Maintenance Ticket Created', `Assigned queue notified for ${location}.`, 'success');
     setLocation('');
     setDescription('');
     setPhotoName('');
+    return { ok: true, message: `Saved • Ticket ${ticketCode}` };
   };
 
-  const advanceStatus = (id: string) => {
+  const advanceStatus = (id: string): SaveResult => {
+    let nextStatus = 'assigned';
     campusService.mutate((draft) => {
       const target = draft.maintenanceTickets.find((m) => m.id === id);
       if (!target) return;
       target.status = target.status === 'open' ? 'assigned' : 'resolved';
+      nextStatus = target.status;
       target.technicianName = user.fullName;
       if (techNotesDraft[id]?.trim()) {
         target.technicianNotes = techNotesDraft[id].trim();
       }
     });
     setTechNotesDraft((p) => ({ ...p, [id]: '' }));
-    pushToast('Ticket Status Updated', 'Technician progress updated.', 'info');
+    return { ok: true, message: `Ticket ${nextStatus.toUpperCase()} & Saved` };
   };
 
   return (
@@ -99,7 +103,7 @@ export const MaintenancePage: React.FC = () => {
         <h2 className="text-sm font-extrabold text-[#090D16] flex items-center gap-1.5">
           <Wrench className="w-4 h-4 text-[#0A192F]" /> Report Facility Issue
         </h2>
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
               value={location}
@@ -135,8 +139,15 @@ export const MaintenancePage: React.FC = () => {
             placeholder="Describe fault or equipment serial number..."
             required
           />
-          <Button type="submit" variant="primary">Log Maintenance Ticket</Button>
-        </form>
+          <SaveActionBar
+            guardKey="maintenance-ticket"
+            label="Save & Submit"
+            isDirty={Boolean(location.trim() || description.trim() || photoName)}
+            disabled={!location.trim() || !description.trim()}
+            isPreviewMode={isPreviewMode}
+            onSave={handleSubmit}
+          />
+        </div>
       </Card>
 
       <div className="space-y-3">
@@ -167,16 +178,19 @@ export const MaintenancePage: React.FC = () => {
               )}
 
               {!isStudent && t.status !== 'resolved' && (
-                <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E2E8F0]">
+                <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
                   <Input
                     value={techNotesDraft[t.id] ?? ''}
                     onChange={(e) => setTechNotesDraft((p) => ({ ...p, [t.id]: e.target.value }))}
                     placeholder="Technician notes / parts replaced..."
-                    className="flex-1 min-w-[200px]"
                   />
-                  <Button type="button" size="sm" variant="outline" onClick={() => advanceStatus(t.id)}>
-                    {t.status === 'open' ? 'Assign Technician' : 'Mark Resolved'}
-                  </Button>
+                  <SaveActionBar
+                    guardKey={`mnt-status-${t.id}`}
+                    label={t.status === 'open' ? 'Save & Assign Technician' : 'Save & Mark Resolved'}
+                    isDirty={Boolean(techNotesDraft[t.id]?.trim())}
+                    isPreviewMode={isPreviewMode}
+                    onSave={() => advanceStatus(t.id)}
+                  />
                 </div>
               )}
             </Card>

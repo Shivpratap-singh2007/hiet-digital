@@ -5,10 +5,9 @@ import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { getIstDateString } from '@/lib/istDate';
-import { useToast } from '@/components/ui/ToastProvider';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import {
   Badge,
-  Button,
   Card,
   Input,
   PageHeader,
@@ -21,7 +20,7 @@ export const AssignmentsPage: React.FC = () => {
   const { user } = useAuth();
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const [newTitle, setNewTitle] = useState('');
   const [newSubjectId, setNewSubjectId] = useState('sub-btcs104');
@@ -38,9 +37,10 @@ export const AssignmentsPage: React.FC = () => {
     return <SkeletonBlock className="h-72" />;
   }
 
-  const handleCreateAssignment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
+  const handleCreateAssignment = (): SaveResult => {
+    if (!newTitle.trim()) {
+      return { ok: false, error: 'Please enter an assignment title before saving.' };
+    }
     const subj = snapshot.subjects.find((s) => s.id === newSubjectId) ?? snapshot.subjects[0];
     campusService.mutate((draft) => {
       draft.assignments.unshift({
@@ -48,21 +48,24 @@ export const AssignmentsPage: React.FC = () => {
         subjectCode: subj.code,
         subjectName: subj.name,
         classId: 'cls-cse-1a',
-        title: newTitle,
-        instructions: newInstructions || 'Complete and upload PDF solution before deadline.',
+        title: newTitle.trim(),
+        instructions: newInstructions.trim() || 'Complete and upload PDF solution before deadline.',
         dueDate: newDue,
         maxMarks: newMaxMarks,
         submissionsByStudent: {},
       });
     });
-    pushToast('Assignment Published', newTitle, 'success');
+    const savedTitle = newTitle.trim();
     setNewTitle('');
     setNewInstructions('');
+    return { ok: true, message: `Assignment Posted: ${savedTitle}` };
   };
 
-  const handleSubmitWork = (asgId: string) => {
+  const handleSubmitWork = (asgId: string): SaveResult => {
     const text = submissionDraft[asgId]?.trim();
-    if (!text) return;
+    if (!text) {
+      return { ok: false, error: 'Please write your solution summary or attach your notes before submitting.' };
+    }
     campusService.mutate((draft) => {
       const target = draft.assignments.find((a) => a.id === asgId);
       if (!target) return;
@@ -77,12 +80,16 @@ export const AssignmentsPage: React.FC = () => {
       };
     });
     setSubmissionDraft((p) => ({ ...p, [asgId]: '' }));
-    pushToast('Submission Uploaded', 'Your private submission has been sent to faculty.', 'success');
+    return { ok: true, message: 'Submitted & Saved' };
   };
 
-  const handleGradeStudentSubmission = (asgId: string, studentUserId: string, maxMarks: number) => {
+  const handleGradeStudentSubmission = (asgId: string, studentUserId: string, maxMarks: number): SaveResult => {
     const draftKey = `${asgId}:${studentUserId}`;
-    const marks = Number(gradeDraft[draftKey] ?? maxMarks);
+    const raw = gradeDraft[draftKey] ?? String(maxMarks);
+    const marks = Number(raw);
+    if (Number.isNaN(marks) || marks < 0 || marks > maxMarks) {
+      return { ok: false, error: `Marks must be between 0 and ${maxMarks}.` };
+    }
     campusService.mutate((draft) => {
       const target = draft.assignments.find((a) => a.id === asgId);
       const sub = target?.submissionsByStudent?.[studentUserId];
@@ -94,7 +101,7 @@ export const AssignmentsPage: React.FC = () => {
         target.feedback = feedbackDraft[draftKey]?.trim() || 'Evaluated and recorded.';
       }
     });
-    pushToast('Assignment Graded', 'Marks & feedback published to student.', 'success');
+    return { ok: true, message: `Saved ${marks}/${maxMarks} Marks` };
   };
 
   return (
@@ -110,7 +117,7 @@ export const AssignmentsPage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] flex items-center gap-1.5">
             <Plus className="w-4 h-4" /> Post New Assignment
           </h2>
-          <form onSubmit={handleCreateAssignment} className="space-y-3">
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <Select value={newSubjectId} onChange={(e) => setNewSubjectId(e.target.value)}>
                 {snapshot.subjects.map((sub) => (
@@ -126,10 +133,15 @@ export const AssignmentsPage: React.FC = () => {
               onChange={(e) => setNewInstructions(e.target.value)}
               placeholder="Assignment prompt & submission instructions..."
             />
-            <Button type="submit" variant="primary">
-              Publish to Class
-            </Button>
-          </form>
+            <SaveActionBar
+              guardKey="assignment-create"
+              label="Save & Post Assignment"
+              isDirty={Boolean(newTitle.trim() || newInstructions.trim())}
+              disabled={!newTitle.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleCreateAssignment}
+            />
+          </div>
         </Card>
       )}
 
@@ -168,7 +180,7 @@ export const AssignmentsPage: React.FC = () => {
                     ? mySubmission?.marksAwarded !== undefined
                       ? `Graded: ${mySubmission.marksAwarded}/${asg.maxMarks}`
                       : mySubmission
-                      ? 'Submitted • Pending Grade'
+                      ? 'Submitted & Saved ✓'
                       : legacyVisible && asg.marksAwarded !== undefined
                       ? `Graded: ${asg.marksAwarded}/${asg.maxMarks}`
                       : `Max ${asg.maxMarks} Marks`
@@ -182,7 +194,7 @@ export const AssignmentsPage: React.FC = () => {
               {isStudent && mySubmission && (
                 <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs space-y-1">
                   <p className="font-bold text-[#090D16] flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" /> Your Submission ({mySubmission.submissionFile})
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" /> Submitted & Saved ({mySubmission.submittedAt}) • {mySubmission.submissionFile}
                   </p>
                   <p className="text-[#475569]">{mySubmission.submissionText}</p>
                   {mySubmission.feedback && (
@@ -212,7 +224,7 @@ export const AssignmentsPage: React.FC = () => {
                     onChange={(e) => setSubmissionDraft((p) => ({ ...p, [asg.id]: e.target.value }))}
                     placeholder="Write solution summary or notes..."
                   />
-                  <div className="flex flex-col sm:flex-row gap-2 items-center">
+                  <div className="flex flex-wrap gap-2 items-center">
                     <label className="w-full sm:w-auto inline-flex items-center gap-2 px-3 h-10 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-bold text-[#090D16] cursor-pointer hover:border-[#0A192F]">
                       <Paperclip className="w-3.5 h-3.5" />
                       <span className="truncate max-w-[180px]">
@@ -227,10 +239,15 @@ export const AssignmentsPage: React.FC = () => {
                         }}
                       />
                     </label>
-                    <Button type="button" variant="primary" onClick={() => handleSubmitWork(asg.id)}>
-                      Submit My Solution
-                    </Button>
                   </div>
+                  <SaveActionBar
+                    guardKey={`asg-submit-${asg.id}`}
+                    label="Save & Submit Assignment"
+                    isDirty={Boolean(submissionDraft[asg.id]?.trim() || fileDraft[asg.id])}
+                    disabled={!submissionDraft[asg.id]?.trim()}
+                    isPreviewMode={isPreviewMode}
+                    onSave={() => handleSubmitWork(asg.id)}
+                  />
                 </div>
               )}
 
@@ -250,7 +267,7 @@ export const AssignmentsPage: React.FC = () => {
                           </Badge>
                         </div>
                         <p className="text-xs text-[#475569]">{sub.submissionText} • File: {sub.submissionFile}</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr_auto] gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-2">
                           <Input
                             type="number"
                             min={0}
@@ -263,15 +280,15 @@ export const AssignmentsPage: React.FC = () => {
                             onChange={(e) => setFeedbackDraft((p) => ({ ...p, [draftKey]: e.target.value }))}
                             placeholder="Faculty remarks..."
                           />
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="dark"
-                            onClick={() => handleGradeStudentSubmission(asg.id, sub.studentUserId, asg.maxMarks)}
-                          >
-                            Save Grade
-                          </Button>
                         </div>
+                        <SaveActionBar
+                          guardKey={`asg-grade-${draftKey}`}
+                          label="Save Marks & Feedback"
+                          isDirty={draftKey in gradeDraft || draftKey in feedbackDraft}
+                          externalSavedAt={sub.marksAwarded !== undefined ? 'Recorded' : null}
+                          isPreviewMode={isPreviewMode}
+                          onSave={() => handleGradeStudentSubmission(asg.id, sub.studentUserId, asg.maxMarks)}
+                        />
                       </div>
                     );
                   })}

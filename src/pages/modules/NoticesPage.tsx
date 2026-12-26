@@ -7,10 +7,12 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useDraftAutosave } from '@/hooks/useDraftAutosave';
 import { paginateArray } from '@/lib/pagination';
 import { campusService } from '@/services/campusService';
+import { supabaseRepository } from '@/services/supabaseRepository';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import { FilterChips } from '@/components/ui/FilterChips';
 import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -87,21 +89,46 @@ export const NoticesPage: React.FC = () => {
     });
   const pagedNotices = paginateArray(visibleNotices, page, 5);
 
-  const handlePublish = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draft.title.trim() || !draft.body.trim()) return;
+  const handlePublish = async (): Promise<SaveResult> => {
+    if (!draft.title.trim() || !draft.body.trim()) {
+      return { ok: false, error: 'Please enter both a circular heading and message before saving.' };
+    }
+    const cleanTitle = draft.title.trim();
+    const cleanBody = draft.body.trim();
+    const isLive = !user.isDemo && campusService.isLiveSessionActive();
+    if (isLive) {
+      try {
+        await supabaseRepository.publishNoticeLive({
+          title: cleanTitle,
+          body: cleanBody,
+          audienceScope: draft.audienceScope,
+          isEmergency: draft.isEmergency,
+          expiresAt: draft.expiresAt,
+          publishedByUserId: user.id,
+        });
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Database rejected this notice. Please verify permissions and retry.',
+        };
+      }
+    }
     campusService.publishNotice({
-      title: draft.title,
-      body: draft.body,
+      title: cleanTitle,
+      body: cleanBody,
       audienceScope: draft.audienceScope,
       targetLabel: draft.audienceScope === 'all' ? 'All Campus' : draft.audienceScope.toUpperCase(),
       isEmergency: draft.isEmergency,
       expiresAt: draft.expiresAt,
       publishedByName: user.fullName,
+      skipLiveSync: isLive,
     });
-    pushToast('Notice Published', draft.title, 'success');
     clearDraft();
+    return { ok: true, message: `Published "${cleanTitle}"` };
   };
+
+  const isExecutive = activeRole === 'md' || activeRole === 'principal';
+  const isNoticeDirty = Boolean(draft.title.trim() || draft.body.trim());
 
   const handleDelete = (id: string) => {
     const idx = snapshot.notices.findIndex((n) => n.id === id);
@@ -237,7 +264,7 @@ export const NoticesPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handlePublish} className="space-y-3">
+          <div className="space-y-3">
             <Input
               value={draft.title}
               onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
@@ -285,12 +312,15 @@ export const NoticesPage: React.FC = () => {
               </div>
             </AdvancedDisclosure>
 
-            <div className="flex justify-end">
-              <Button type="submit" variant="dark">
-                Publish Circular
-              </Button>
-            </div>
-          </form>
+            <SaveActionBar
+              guardKey="notice-composer"
+              label={isExecutive ? 'Save & Broadcast' : 'Save & Publish Notice'}
+              isDirty={isNoticeDirty}
+              disabled={!draft.title.trim() || !draft.body.trim()}
+              isPreviewMode={Boolean(user.isDemo)}
+              onSave={handlePublish}
+            />
+          </div>
         </Card>
       )}
 

@@ -6,7 +6,7 @@ import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { getIstDateString } from '@/lib/istDate';
 import type { NoDuesUnit } from '@/types';
-import { useToast } from '@/components/ui/ToastProvider';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import {
   Badge,
   Button,
@@ -29,11 +29,12 @@ export const NoDuesPage: React.FC = () => {
   const { user } = useAuth();
   const { activeRole, isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const [selectedStudentId, setSelectedStudentId] = useState('usr-std-sahil');
   const [disputeNote, setDisputeNote] = useState<Record<string, string>>({});
   const [holdReasonDraft, setHoldReasonDraft] = useState<Record<string, string>>({});
+  const [unitChoice, setUnitChoice] = useState<Record<string, 'approved' | 'hold'>>({});
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-72" />;
@@ -61,7 +62,10 @@ export const NoDuesPage: React.FC = () => {
     return unitKey === 'labs';
   };
 
-  const handleUpdateUnit = (unitKey: NoDuesUnit['unit'], approved: boolean) => {
+  const handleUpdateUnit = (unitKey: NoDuesUnit['unit'], approved: boolean): SaveResult => {
+    if (!approved && !(holdReasonDraft[unitKey]?.trim())) {
+      return { ok: false, error: 'Please enter a hold reason before placing this unit on hold.' };
+    }
     campusService.mutate((draft) => {
       if (!draft.noDuesByStudent[targetId]) {
         draft.noDuesByStudent[targetId] = DEFAULT_UNITS.map((u) => ({ ...u }));
@@ -77,12 +81,22 @@ export const NoDuesPage: React.FC = () => {
       }
     });
     setHoldReasonDraft((p) => ({ ...p, [unitKey]: '' }));
-    pushToast('Clearance Updated', `${unitKey.toUpperCase()} status saved.`, 'success');
+    setUnitChoice((p) => {
+      const next = { ...p };
+      delete next[unitKey];
+      return next;
+    });
+    return {
+      ok: true,
+      message: approved ? `${unitKey.toUpperCase()} Cleared` : `${unitKey.toUpperCase()} Placed on Hold`,
+    };
   };
 
-  const handleSubmitDispute = (unitKey: NoDuesUnit['unit']) => {
+  const handleSubmitDispute = (unitKey: NoDuesUnit['unit']): SaveResult => {
     const note = disputeNote[unitKey]?.trim();
-    if (!note) return;
+    if (!note) {
+      return { ok: false, error: 'Enter a receipt reference or dispute note before saving.' };
+    }
     campusService.mutate((draft) => {
       if (!draft.noDuesByStudent[targetId]) {
         draft.noDuesByStudent[targetId] = DEFAULT_UNITS.map((u) => ({ ...u }));
@@ -91,7 +105,7 @@ export const NoDuesPage: React.FC = () => {
       if (item) item.disputeNote = note;
     });
     setDisputeNote((p) => ({ ...p, [unitKey]: '' }));
-    pushToast('Dispute Logged', 'Accounts / Department Officer notified.', 'info');
+    return { ok: true, message: 'Dispute Note Saved' };
   };
 
   return (
@@ -148,33 +162,57 @@ export const NoDuesPage: React.FC = () => {
             )}
 
             {isStudent && u.status !== 'approved' && (
-              <div className="flex gap-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
                 <Input
                   value={disputeNote[u.unit] ?? ''}
                   onChange={(e) => setDisputeNote((p) => ({ ...p, [u.unit]: e.target.value }))}
                   placeholder="Add receipt ref or dispute note..."
                 />
-                <Button type="button" size="sm" variant="outline" onClick={() => handleSubmitDispute(u.unit)}>
-                  Note
-                </Button>
+                <SaveActionBar
+                  guardKey={`nodues-dispute-${u.unit}`}
+                  label="Save & Submit"
+                  isDirty={Boolean(disputeNote[u.unit]?.trim())}
+                  disabled={!disputeNote[u.unit]?.trim()}
+                  isPreviewMode={isPreviewMode}
+                  onSave={() => handleSubmitDispute(u.unit)}
+                />
               </div>
             )}
 
             {canActOnUnit(u.unit) && (
               <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={unitChoice[u.unit] === 'approved' ? 'primary' : 'outline'}
+                    onClick={() => setUnitChoice((p) => ({ ...p, [u.unit]: 'approved' }))}
+                  >
+                    Mark Approved
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={unitChoice[u.unit] === 'hold' ? 'danger' : 'outline'}
+                    onClick={() => setUnitChoice((p) => ({ ...p, [u.unit]: 'hold' }))}
+                  >
+                    Mark Hold
+                  </Button>
+                </div>
                 <Input
                   value={holdReasonDraft[u.unit] ?? ''}
                   onChange={(e) => setHoldReasonDraft((p) => ({ ...p, [u.unit]: e.target.value }))}
                   placeholder="Hold reason (required when placing on hold)"
                 />
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" variant="primary" onClick={() => handleUpdateUnit(u.unit, true)}>
-                    Approve Clearance
-                  </Button>
-                  <Button type="button" size="sm" variant="danger" onClick={() => handleUpdateUnit(u.unit, false)}>
-                    Place Hold
-                  </Button>
-                </div>
+                <SaveActionBar
+                  guardKey={`nodues-${targetId}-${u.unit}`}
+                  label="Save Clearance"
+                  isDirty={Boolean(unitChoice[u.unit])}
+                  disabled={!unitChoice[u.unit]}
+                  externalSavedAt={u.reviewedAt ? `${u.reviewedAt}` : null}
+                  isPreviewMode={isPreviewMode}
+                  onSave={() => handleUpdateUnit(u.unit, unitChoice[u.unit] === 'approved')}
+                />
               </div>
             )}
           </Card>

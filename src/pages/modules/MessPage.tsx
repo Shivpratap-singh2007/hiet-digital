@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { getIstDateString, getIstWeekdayAndMinutes } from '@/lib/istDate';
-import { useToast } from '@/components/ui/ToastProvider';
-import { Badge, Button, Card, Input, PageHeader, SkeletonBlock } from '@/components/ui/Primitives';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
+import { Badge, Card, Input, PageHeader, SkeletonBlock } from '@/components/ui/Primitives';
 
 export const MessPage: React.FC = () => {
+  const { user } = useAuth();
   const { activeRole } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
   const [editingDay, setEditingDay] = useState<number | null>(null);
   const [draftBreakfast, setDraftBreakfast] = useState('');
   const [draftLunch, setDraftLunch] = useState('');
@@ -24,7 +26,7 @@ export const MessPage: React.FC = () => {
   const canManage = activeRole === 'warden' || activeRole === 'admin';
   const { dayOfWeek } = getIstWeekdayAndMinutes();
 
-  const handleSaveMenu = (dayNum: number) => {
+  const handleSaveMenu = (dayNum: number): SaveResult => {
     campusService.mutate((draft) => {
       const target = draft.messMenu.find((m) => m.dayOfWeek === dayNum);
       if (target) {
@@ -36,7 +38,7 @@ export const MessPage: React.FC = () => {
       }
     });
     setEditingDay(null);
-    pushToast('Mess Menu Updated', 'Published updated Hostel Mess schedule.', 'success');
+    return { ok: true, message: 'Mess Menu Saved' };
   };
 
   return (
@@ -93,14 +95,20 @@ export const MessPage: React.FC = () => {
                   <Input value={draftLunch} onChange={(e) => setDraftLunch(e.target.value)} placeholder="Lunch..." />
                   <Input value={draftTea} onChange={(e) => setDraftTea(e.target.value)} placeholder="Evening Tea..." />
                   <Input value={draftDinner} onChange={(e) => setDraftDinner(e.target.value)} placeholder="Dinner..." />
-                  <div className="flex gap-2">
-                    <Button type="button" size="sm" variant="primary" onClick={() => handleSaveMenu(day.dayOfWeek)}>
-                      Save All Meals
-                    </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => setEditingDay(null)}>
-                      Cancel
-                    </Button>
-                  </div>
+                  <SaveActionBar
+                    guardKey={`mess-day-${day.dayOfWeek}`}
+                    label="Save Mess Menu"
+                    isDirty
+                    isPreviewMode={isPreviewMode}
+                    onSave={() => handleSaveMenu(day.dayOfWeek)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditingDay(null)}
+                    className="text-[11px] font-bold text-[#475569] hover:underline"
+                  >
+                    Cancel edit
+                  </button>
                 </div>
               )}
 

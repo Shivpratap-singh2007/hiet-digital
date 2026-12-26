@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Library, Search, RefreshCw, Plus } from 'lucide-react';
+import { Library, Search, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
@@ -8,6 +8,7 @@ import { paginateArray } from '@/lib/pagination';
 import { campusService } from '@/services/campusService';
 import { getIstDateString } from '@/lib/istDate';
 import { PaginationBar } from '@/components/ui/PaginationBar';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -39,6 +40,7 @@ export const LibraryPage: React.FC = () => {
   const [newAuthor, setNewAuthor] = useState('');
   const [newIsbn, setNewIsbn] = useState('');
   const [newShelf, setNewShelf] = useState('');
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-72" />;
@@ -85,33 +87,33 @@ export const LibraryPage: React.FC = () => {
     pushToast('Renewal Approved', 'Return due date extended by 14 days.', 'success');
   };
 
-  const handleAddBook = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newAuthor.trim()) return;
+  const handleAddBook = (): SaveResult => {
+    if (!newTitle.trim() || !newAuthor.trim()) {
+      return { ok: false, error: 'Book title and author are required.' };
+    }
+    const addedTitle = newTitle.trim();
     campusService.mutate((draft) => {
       draft.libraryBooks.unshift({
         id: `lib-${Date.now()}`,
-        isbn: newIsbn || `978-${Math.floor(1000000000 + Math.random() * 8999999999)}`,
-        title: newTitle,
-        author: newAuthor,
-        shelfLocation: newShelf || 'GEN-A-01',
+        isbn: newIsbn.trim() || `978-${Math.floor(1000000000 + Math.random() * 8999999999)}`,
+        title: addedTitle,
+        author: newAuthor.trim(),
+        shelfLocation: newShelf.trim() || 'GEN-A-01',
         totalCopies: 3,
         availableCopies: 3,
       });
     });
-    pushToast('Book Added', `${newTitle} cataloged in OPAC.`, 'success');
     setNewTitle('');
     setNewAuthor('');
     setNewIsbn('');
     setNewShelf('');
+    return { ok: true, message: `Catalog Saved: ${addedTitle}` };
   };
 
-  const handleIssueBook = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleIssueBook = (): SaveResult => {
     const book = snapshot.libraryBooks.find((b) => b.id === issueBookId);
     if (!book || book.availableCopies <= 0) {
-      pushToast('Unavailable', 'No copies currently on shelf.', 'error');
-      return;
+      return { ok: false, error: 'No copies of this book are currently available on shelf.' };
     }
     campusService.mutate((draft) => {
       const b = draft.libraryBooks.find((x) => x.id === issueBookId);
@@ -130,7 +132,7 @@ export const LibraryPage: React.FC = () => {
         renewalRequested: false,
       });
     });
-    pushToast('Book Issued', 'Catalog inventory updated.', 'success');
+    return { ok: true, message: `Transaction Saved: ${book.title}` };
   };
 
   const handleReturnBook = (issueId: string) => {
@@ -166,9 +168,9 @@ export const LibraryPage: React.FC = () => {
 
       {isLibrarian && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card className="p-4">
-            <p className="text-xs font-extrabold text-[#090D16] mb-2">Issue Book to Student</p>
-            <form onSubmit={handleIssueBook} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <Card className="p-4 space-y-3">
+            <p className="text-xs font-extrabold text-[#090D16]">Issue Book to Student</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <Select value={issueBookId} onChange={(e) => setIssueBookId(e.target.value)}>
                 {snapshot.libraryBooks.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -181,20 +183,30 @@ export const LibraryPage: React.FC = () => {
                   <option key={s.id} value={s.id}>{s.fullName}</option>
                 ))}
               </Select>
-              <Button type="submit" variant="primary">
-                <Plus className="w-4 h-4" /> Issue Book
-              </Button>
-            </form>
+            </div>
+            <SaveActionBar
+              guardKey="library-issue"
+              label="Save Transaction"
+              isPreviewMode={isPreviewMode}
+              onSave={handleIssueBook}
+            />
           </Card>
 
-          <Card className="p-4">
-            <p className="text-xs font-extrabold text-[#090D16] mb-2">Catalog New OPAC Book</p>
-            <form onSubmit={handleAddBook} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <Card className="p-4 space-y-3">
+            <p className="text-xs font-extrabold text-[#090D16]">Catalog New OPAC Book</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Book Title" required />
               <Input value={newAuthor} onChange={(e) => setNewAuthor(e.target.value)} placeholder="Author" required />
               <Input value={newShelf} onChange={(e) => setNewShelf(e.target.value)} placeholder="Shelf (CS-C-2)" />
-              <Button type="submit" variant="dark">Add</Button>
-            </form>
+            </div>
+            <SaveActionBar
+              guardKey="library-catalog"
+              label="Save Book Entry"
+              isDirty={Boolean(newTitle.trim() || newAuthor.trim() || newShelf.trim())}
+              disabled={!newTitle.trim() || !newAuthor.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleAddBook}
+            />
           </Card>
         </div>
       )}

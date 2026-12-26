@@ -4,7 +4,6 @@ import {
   CheckSquare,
   Cpu,
   Upload,
-  Plus,
   RotateCcw,
   Square,
   Users,
@@ -28,6 +27,7 @@ import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard'
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
 import { AuditLogViewerCard } from '@/components/auth/AuditLogViewerCard';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -50,6 +50,9 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
   const [newDeptCode, setNewDeptCode] = useState('');
   const [newDeptName, setNewDeptName] = useState('');
   const [selectedDevices, setSelectedDevices] = useState<string[]>([]);
+  const [stagedRoles, setStagedRoles] = useState<Record<string, AppRole[]>>({});
+  const [stagedDeviceResets, setStagedDeviceResets] = useState<string[]>([]);
+  const isPreviewMode = !isSupabaseConfigured || Boolean(user?.isDemo);
 
   React.useEffect(() => {
     return subscribeFeatureFlags(() => setFlagsState(getAllFeatureFlags()));
@@ -75,9 +78,10 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
   const staffAccounts = snapshot.accounts.filter((a) => !a.studentProfile);
   const studentAccounts = snapshot.accounts.filter((a) => a.studentProfile);
 
-  const handleAddDepartment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newDeptCode.trim() || !newDeptName.trim()) return;
+  const handleAddDepartment = (): SaveResult => {
+    if (!newDeptCode.trim() || !newDeptName.trim()) {
+      return { ok: false, error: 'Enter both Department Code and Full Name before saving.' };
+    }
     campusService.mutate((draft) => {
       draft.departments.push({
         id: `dept-${newDeptCode.toLowerCase()}`,
@@ -86,37 +90,60 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
         establishedYear: 2026,
       });
     });
-    pushToast('Department Added', `${newDeptCode.toUpperCase()} added to Master Registry.`, 'success');
+    const code = newDeptCode.toUpperCase();
     setNewDeptCode('');
     setNewDeptName('');
+    return { ok: true, message: `${code} Saved` };
   };
 
   const toggleStaffRole = (userId: string, role: AppRole) => {
+    const target = snapshot.accounts.find((a) => a.id === userId);
+    if (!target) return;
+    const currentRoles = stagedRoles[userId] ?? target.roles.map((r) => r.role);
+    let nextRoles: AppRole[];
+    if (currentRoles.includes(role)) {
+      if (currentRoles.length === 1) return;
+      nextRoles = currentRoles.filter((r) => r !== role);
+    } else {
+      nextRoles = [...currentRoles, role];
+    }
+    setStagedRoles((prev) => ({ ...prev, [userId]: nextRoles }));
+  };
+
+  const handleSaveRoles = (): SaveResult => {
+    const entries = Object.entries(stagedRoles);
+    if (entries.length === 0) return { ok: true, message: 'No role changes to save' };
     campusService.mutate((draft) => {
-      const target = draft.accounts.find((a) => a.id === userId);
-      if (!target) return;
-      const existing = target.roles.find((r) => r.role === role);
-      if (existing) {
-        if (target.roles.length === 1) return; // keep minimum 1 role
-        target.roles = target.roles.filter((r) => r.role !== role);
-      } else {
-        target.roles.push({
-          id: `r-${Date.now()}`,
+      entries.forEach(([userId, rolesList]) => {
+        const target = draft.accounts.find((a) => a.id === userId);
+        if (!target) return;
+        target.roles = rolesList.map((role, idx) => ({
+          id: `r-${userId}-${role}-${idx}`,
           userId,
           role,
-          departmentId: 'dept-cse',
-          departmentCode: 'CSE',
+          departmentId: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? 'dept-cse' : null,
+          departmentCode: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? 'CSE' : null,
           hostelId: role === 'warden' ? 'hst-boys-b' : null,
           hostelName: role === 'warden' ? 'Boys Hostel Block B' : null,
           hostelType: role === 'warden' ? 'boys' : null,
           isActive: true,
-        });
-      }
+        }));
+      });
     });
-    pushToast('Role Matrix Updated', `Updated ${ROLE_LABELS[role]} assignment.`, 'success');
+    setStagedRoles({});
+    return { ok: true, message: `Saved Roles (${entries.length} Staff)` };
   };
 
-  const handleImportValidStudents = (rows: ParsedStudentCsvRow[], targetDeptId: string) => {
+  const handleSaveDeviceResets = (): SaveResult => {
+    if (stagedDeviceResets.length === 0) return { ok: false, error: 'Select at least one device to reset.' };
+    stagedDeviceResets.forEach((uid) => campusService.resetBoundDeviceId(uid));
+    const count = stagedDeviceResets.length;
+    setStagedDeviceResets([]);
+    setSelectedDevices([]);
+    return { ok: true, message: `Reset ${count} ${count === 1 ? 'Device' : 'Devices'}` };
+  };
+
+  const handleImportValidStudents = (rows: ParsedStudentCsvRow[], targetDeptId: string): SaveResult => {
     const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     campusService.mutate((draft) => {
       rows.forEach((row) => {
@@ -165,16 +192,59 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
       });
     });
 
-    pushToast(
-      'Bulk Student Import Complete',
-      `Imported ${rows.length} valid ${rows.length === 1 ? 'student' : 'students'} into ${targetDept?.code ?? 'CSE'}.`,
-      'success'
-    );
+    return {
+      ok: true,
+      message: `Saved ${rows.length} ${rows.length === 1 ? 'Student' : 'Students'}`,
+    };
   };
 
-  const handleImportValidStaff = async (rows: ParsedFacultyStaffRow[], targetDeptId: string) => {
+  const handleImportValidStaff = async (rows: ParsedFacultyStaffRow[], targetDeptId: string): Promise<SaveResult> => {
     const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     let liveSynced = 0;
+
+    // When signed in live, validate and persist matching existing profiles & multi-role grants FIRST
+    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
+      for (const row of rows) {
+        const { data: matchedProfile, error: lookupErr } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('email', row.email)
+          .maybeSingle();
+        if (lookupErr) return { ok: false, error: lookupErr.message };
+        if (!matchedProfile?.id) continue;
+
+        const targetUserId = String(matchedProfile.id);
+        const { error: profErr } = await supabase
+          .from('profiles')
+          .update({
+            full_name: row.full_name,
+            employee_code: row.employee_id,
+            phone: row.phone || null,
+          })
+          .eq('id', targetUserId);
+        if (profErr) return { ok: false, error: profErr.message };
+
+        const matchedDept = row.branch_code
+          ? snapshot.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
+          : defaultDept;
+
+        const roleInserts = row.roles.map((role) => ({
+          user_id: targetUserId,
+          role,
+          department_id: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? matchedDept?.id ?? null : null,
+          class_id: null,
+          hostel_id: role === 'warden' ? row.matched_hostel_id : null,
+          is_active: true,
+        }));
+
+        const { error: roleErr } = await supabase.from('user_roles').upsert(roleInserts, {
+          onConflict: 'user_id,role,department_id,class_id,hostel_id',
+          ignoreDuplicates: true,
+        });
+        if (roleErr) return { ok: false, error: roleErr.message };
+        liveSynced += 1;
+      }
+    }
 
     campusService.mutate((draft) => {
       rows.forEach((row) => {
@@ -230,54 +300,12 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
       });
     });
 
-    // When signed in live, sync matching existing profiles & multi-role grants into Supabase
-    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
-      for (const row of rows) {
-        const { data: matchedProfile } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('email', row.email)
-          .maybeSingle();
-        if (!matchedProfile?.id) continue;
-
-        const targetUserId = String(matchedProfile.id);
-        await supabase
-          .from('profiles')
-          .update({
-            full_name: row.full_name,
-            employee_code: row.employee_id,
-            phone: row.phone || null,
-          })
-          .eq('id', targetUserId);
-
-        const matchedDept = row.branch_code
-          ? snapshot.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
-          : defaultDept;
-
-        const roleInserts = row.roles.map((role) => ({
-          user_id: targetUserId,
-          role,
-          department_id: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? matchedDept?.id ?? null : null,
-          class_id: null,
-          hostel_id: role === 'warden' ? row.matched_hostel_id : null,
-          is_active: true,
-        }));
-
-        await supabase.from('user_roles').upsert(roleInserts, {
-          onConflict: 'user_id,role,department_id,class_id,hostel_id',
-          ignoreDuplicates: true,
-        });
-        liveSynced += 1;
-      }
-    }
-
-    pushToast(
-      'Faculty & Staff Imported',
-      liveSynced > 0
-        ? `Updated ${rows.length} staff accounts (${liveSynced} synced live to database).`
-        : `Added ${rows.length} valid staff ${rows.length === 1 ? 'account' : 'accounts'} to campus roster.`,
-      'success'
-    );
+    return {
+      ok: true,
+      message: liveSynced > 0
+        ? `Saved ${rows.length} Records (${liveSynced} Live DB)`
+        : `Saved ${rows.length} Staff Records`,
+    };
   };
 
   return (
@@ -345,21 +373,28 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
               ))}
             </div>
 
-            <form onSubmit={handleAddDepartment} className="grid grid-cols-1 sm:grid-cols-[110px_1fr_auto] gap-2 pt-2 border-t border-[#E2E8F0]">
-              <Input
-                value={newDeptCode}
-                onChange={(e) => setNewDeptCode(e.target.value)}
-                placeholder="Code (IT)"
+            <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
+              <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-2">
+                <Input
+                  value={newDeptCode}
+                  onChange={(e) => setNewDeptCode(e.target.value)}
+                  placeholder="Code (IT)"
+                />
+                <Input
+                  value={newDeptName}
+                  onChange={(e) => setNewDeptName(e.target.value)}
+                  placeholder="Full Department Name"
+                />
+              </div>
+              <SaveActionBar
+                guardKey="admin-setup"
+                label="Save Setup"
+                isDirty={Boolean(newDeptCode.trim() || newDeptName.trim())}
+                disabled={!newDeptCode.trim() || !newDeptName.trim()}
+                isPreviewMode={isPreviewMode}
+                onSave={handleAddDepartment}
               />
-              <Input
-                value={newDeptName}
-                onChange={(e) => setNewDeptName(e.target.value)}
-                placeholder="Full Department Name"
-              />
-              <Button type="submit" variant="primary" size="md">
-                <Plus className="w-4 h-4" /> Add
-              </Button>
-            </form>
+            </div>
 
             <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
               <p className="text-[11px] font-bold uppercase text-[#475569]">Registered Hostels</p>
@@ -428,7 +463,8 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/80">
                   {(['faculty', 'hod', 'class_incharge', 'warden', 'admin'] as AppRole[]).map((roleOption) => {
-                    const hasIt = staff.roles.some((r) => r.role === roleOption);
+                    const effectiveRoles = stagedRoles[staff.id] ?? staff.roles.map((r) => r.role);
+                    const hasIt = effectiveRoles.includes(roleOption);
                     return (
                       <button
                         key={roleOption}
@@ -436,7 +472,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
                         onClick={() => toggleStaffRole(staff.id, roleOption)}
                         className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
                           hasIt
-                            ? 'bg-[#0A192F] text-white border-[#0A192F]'
+                            ? 'bg-[#0A192F] text-white border-[#0A192F] dark:bg-white dark:text-[#090B10] dark:border-white'
                             : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#0A192F]'
                         }`}
                       >
@@ -449,6 +485,16 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
               </div>
             ))}
           </div>
+          <SaveActionBar
+            sticky
+            guardKey="admin-roles"
+            label="Save Roles"
+            isDirty={Object.keys(stagedRoles).length > 0}
+            disabled={Object.keys(stagedRoles).length === 0}
+            summary={Object.keys(stagedRoles).length > 0 ? `${Object.keys(stagedRoles).length} staff updated` : undefined}
+            isPreviewMode={isPreviewMode}
+            onSave={handleSaveRoles}
+          />
         </Card>
       )}
 
@@ -519,19 +565,33 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
                   <Button
                     type="button"
                     size="sm"
-                    variant={st.boundDeviceId ? 'danger' : 'outline'}
+                    variant={stagedDeviceResets.includes(st.id) ? 'danger' : st.boundDeviceId ? 'outline' : 'ghost'}
                     disabled={!st.boundDeviceId}
                     onClick={() => {
-                      campusService.resetBoundDeviceId(st.id);
-                      pushToast('Device ID Reset', `Cleared bound device for ${st.fullName}.`, 'success');
+                      setStagedDeviceResets((prev) =>
+                        prev.includes(st.id) ? prev.filter((id) => id !== st.id) : [...prev, st.id]
+                      );
                     }}
                   >
-                    Reset Bound Device
+                    {stagedDeviceResets.includes(st.id) ? 'Queued for Reset' : 'Mark for Reset'}
                   </Button>
                 </div>
               );
             })}
           </div>
+          <SaveActionBar
+            sticky
+            guardKey="device-resets"
+            label={
+              stagedDeviceResets.length > 0
+                ? `Confirm & Save Reset (${stagedDeviceResets.length})`
+                : 'Confirm & Save Reset'
+            }
+            isDirty={stagedDeviceResets.length > 0}
+            disabled={stagedDeviceResets.length === 0}
+            isPreviewMode={isPreviewMode}
+            onSave={handleSaveDeviceResets}
+          />
         </Card>
       )}
 
@@ -539,6 +599,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
         <BulkStudentImportCard
           departments={snapshot.departments}
           hostels={snapshot.hostels}
+          isPreviewMode={isPreviewMode}
           onImportValidRows={handleImportValidStudents}
           onImportStaffRows={handleImportValidStaff}
         />

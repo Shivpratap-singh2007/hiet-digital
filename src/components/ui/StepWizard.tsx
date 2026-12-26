@@ -16,6 +16,7 @@ interface StepWizardProps {
   canProceed?: boolean;
   onSubmit?: () => void;
   submitLabel?: string;
+  hideDefaultSubmit?: boolean;
   children: React.ReactNode;
 }
 
@@ -27,6 +28,7 @@ export const StepWizard: React.FC<StepWizardProps> = ({
   canProceed = true,
   onSubmit,
   submitLabel = 'Submit',
+  hideDefaultSubmit = false,
   children,
 }) => {
   const isFirst = currentStep <= 0;
@@ -91,9 +93,13 @@ export const StepWizard: React.FC<StepWizardProps> = ({
         </Button>
 
         {isLast ? (
-          <Button type="button" variant="dark" size="sm" disabled={!canProceed} onClick={onSubmit}>
-            <Check className="w-3.5 h-3.5" /> {submitLabel}
-          </Button>
+          hideDefaultSubmit ? (
+            <span />
+          ) : (
+            <Button type="button" variant="dark" size="sm" disabled={!canProceed} onClick={onSubmit}>
+              <Check className="w-3.5 h-3.5" /> {submitLabel}
+            </Button>
+          )
         ) : (
           <Button
             type="button"

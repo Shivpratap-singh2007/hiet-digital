@@ -8,6 +8,7 @@ import { campusService } from '@/services/campusService';
 import type { BonusCategory } from '@/types';
 import { RotatingQrDisplay } from '@/components/widgets/RotatingQrDisplay';
 import { QrGpsScanner } from '@/components/widgets/QrGpsScanner';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -40,6 +41,9 @@ export const AttendancePage: React.FC = () => {
   const [bonusCategory, setBonusCategory] = useState<BonusCategory>('rd_lab');
   const [bonusRemarks, setBonusRemarks] = useState('');
   const [bonusProof, setBonusProof] = useState('');
+  // Staged Manual Attendance (explicit Save required — never silently commits single clicks)
+  const [stagedMarks, setStagedMarks] = useState<Record<string, boolean>>({});
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-80" />;
@@ -155,21 +159,40 @@ export const AttendancePage: React.FC = () => {
     pushToast('Session Closed', 'Live QR token rotation stopped.', 'info');
   };
 
-  const handleManualMark = (studentId: string, present: boolean) => {
-    const key = `${studentId}:${selectedSubjectId}`;
-    campusService.mutate((draft) => {
-      const prev = draft.regularAttendanceByStudentSubject[key] ?? { total: 20, present: 16 };
-      draft.regularAttendanceByStudentSubject[key] = {
-        total: prev.total + 1,
-        present: prev.present + (present ? 1 : 0),
-      };
-    });
-    pushToast('Manual Attendance Recorded', present ? 'Marked Present' : 'Marked Absent', 'success');
+  const handleToggleManualMark = (studentId: string, present: boolean) => {
+    setStagedMarks((prev) => ({ ...prev, [studentId]: present }));
   };
 
-  const handleAwardBonus = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bonusRemarks.trim()) return;
+  const stagedEntries = Object.entries(stagedMarks);
+  const presentCount = stagedEntries.filter(([, p]) => p).length;
+  const absentCount = stagedEntries.length - presentCount;
+
+  const handleSaveManualAttendance = (): SaveResult => {
+    if (stagedEntries.length === 0) {
+      return { ok: false, error: 'Mark at least one student Present or Absent before saving.' };
+    }
+    campusService.mutate((draft) => {
+      stagedEntries.forEach(([studentId, present]) => {
+        const key = `${studentId}:${selectedSubjectId}`;
+        const prev = draft.regularAttendanceByStudentSubject[key] ?? { total: 20, present: 16 };
+        draft.regularAttendanceByStudentSubject[key] = {
+          total: prev.total + 1,
+          present: prev.present + (present ? 1 : 0),
+        };
+      });
+    });
+    const totalMarked = stagedEntries.length;
+    setStagedMarks({});
+    return {
+      ok: true,
+      message: `Attendance Saved (${totalMarked}/${classStudents.length})`,
+    };
+  };
+
+  const handleAwardBonus = (): SaveResult => {
+    if (!bonusRemarks.trim()) {
+      return { ok: false, error: 'Enter remarks describing the R&D / NCC / Event activity.' };
+    }
     campusService.awardBonusAttendance({
       studentUserId: bonusStudentId,
       subjectId: bonusSubjectId,
@@ -179,9 +202,10 @@ export const AttendancePage: React.FC = () => {
       proofPath: bonusProof || undefined,
       awardedByName: user.fullName,
     });
-    pushToast('Bonus Attendance Awarded', `+${bonusLectures} bonus lectures recorded cleanly.`, 'success');
+    const count = bonusLectures;
     setBonusRemarks('');
     setBonusProof('');
+    return { ok: true, message: `Bonus Saved (+${count} Lectures)` };
   };
 
   const handleDeleteBonus = (bonusId: string) => {
@@ -305,16 +329,16 @@ export const AttendancePage: React.FC = () => {
                       <Button
                         type="button"
                         size="sm"
-                        variant="primary"
-                        onClick={() => handleManualMark(st.id, true)}
+                        variant={stagedMarks[st.id] === true ? 'primary' : 'outline'}
+                        onClick={() => handleToggleManualMark(st.id, true)}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" /> P
                       </Button>
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
-                        onClick={() => handleManualMark(st.id, false)}
+                        variant={stagedMarks[st.id] === false ? 'danger' : 'outline'}
+                        onClick={() => handleToggleManualMark(st.id, false)}
                       >
                         A
                       </Button>
@@ -324,6 +348,16 @@ export const AttendancePage: React.FC = () => {
               })}
             </div>
           )}
+          <SaveActionBar
+            sticky
+            guardKey="manual-attendance"
+            label="Save Attendance"
+            isDirty={stagedEntries.length > 0}
+            disabled={stagedEntries.length === 0}
+            summary={stagedEntries.length > 0 ? `${presentCount} Present • ${absentCount} Absent` : undefined}
+            isPreviewMode={isPreviewMode}
+            onSave={handleSaveManualAttendance}
+          />
         </Card>
 
         <Card className="p-5 space-y-4">
@@ -336,7 +370,7 @@ export const AttendancePage: React.FC = () => {
             </p>
           </div>
 
-          <form onSubmit={handleAwardBonus} className="space-y-3">
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[#475569] mb-1">Student</label>
@@ -393,7 +427,6 @@ export const AttendancePage: React.FC = () => {
               value={bonusRemarks}
               onChange={(e) => setBonusRemarks(e.target.value)}
               placeholder="Remarks (e.g. SIH Hackathon Finalist Duty)"
-              required
             />
             <Input
               value={bonusProof}
@@ -401,10 +434,15 @@ export const AttendancePage: React.FC = () => {
               placeholder="Proof filename or reference (optional, e.g. ncc-cert.pdf)"
             />
 
-            <Button type="submit" variant="primary" className="w-full">
-              Credit Bonus Attendance
-            </Button>
-          </form>
+            <SaveActionBar
+              guardKey="bonus-attendance"
+              label="Save Bonus Attendance"
+              isDirty={Boolean(bonusRemarks.trim())}
+              disabled={!bonusRemarks.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleAwardBonus}
+            />
+          </div>
         </Card>
       </div>
 

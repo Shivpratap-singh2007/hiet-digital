@@ -5,6 +5,7 @@ import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import type { LeaveCategory } from '@/types';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -29,6 +30,9 @@ export const HealthLeavePage: React.FC = () => {
   const [reason, setReason] = useState('');
   const [certName, setCertName] = useState('');
   const [remarksDraft, setRemarksDraft] = useState<Record<string, string>>({});
+  const [decisionDraft, setDecisionDraft] = useState<Record<string, 'approved' | 'rejected'>>({});
+  const [leaveSavedMsg, setLeaveSavedMsg] = useState<string | null>(null);
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-72" />;
@@ -60,20 +64,22 @@ export const HealthLeavePage: React.FC = () => {
     pushToast('SOS Alert Broadcasted', 'Security Control & Medical Dispensary alerted immediately.', 'error');
   };
 
-  const handleSubmitLeave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reason.trim()) return;
+  const handleSubmitLeave = (): SaveResult => {
+    if (!reason.trim()) {
+      return { ok: false, error: 'Please explain your leave justification before submitting.' };
+    }
     campusService.submitLeaveApplication({
       studentUserId: user.id,
       category,
       fromDate,
       toDate,
-      reason,
+      reason: reason.trim(),
       medicalCertName: category === 'medical' ? certName || 'dispensary-cert.pdf' : null,
     });
-    pushToast('Leave Application Submitted', 'Sent to Class In-Charge & HOD for approval.', 'success');
     setReason('');
     setCertName('');
+    setLeaveSavedMsg('Application Saved & Sent ✓');
+    return { ok: true, message: 'Application Saved & Sent' };
   };
 
   return (
@@ -126,7 +132,7 @@ export const HealthLeavePage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] border-b border-[#E2E8F0] pb-2.5 flex items-center gap-1.5">
             <HeartPulse className="w-4 h-4 text-[#0A192F]" /> Apply for Online Normal / Medical / Duty Leave
           </h2>
-          <form onSubmit={handleSubmitLeave} className="space-y-3">
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[#475569] mb-1">Leave Type</label>
@@ -168,10 +174,16 @@ export const HealthLeavePage: React.FC = () => {
               placeholder="Explain leave justification clearly for Class In-Charge / HOD..."
               required
             />
-            <Button type="submit" variant="primary">
-              Submit Leave Application
-            </Button>
-          </form>
+            <SaveActionBar
+              guardKey="leave-application"
+              label="Save & Submit Leave"
+              savedLabel={leaveSavedMsg ?? 'Application Saved & Sent'}
+              isDirty={Boolean(reason.trim() || certName)}
+              disabled={!reason.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleSubmitLeave}
+            />
+          </div>
         </Card>
       )}
 
@@ -210,43 +222,64 @@ export const HealthLeavePage: React.FC = () => {
               )}
 
               {!isStudent && lv.status === 'pending' && (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
-                  <Input
-                    value={remarksDraft[lv.id] ?? ''}
-                    onChange={(e) => setRemarksDraft((p) => ({ ...p, [lv.id]: e.target.value }))}
-                    placeholder="Optional approval/rejection remarks..."
-                    className="flex-1 min-w-[200px]"
+                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[#232A3B]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDecisionDraft((p) => ({ ...p, [lv.id]: 'approved' }))}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border transition-colors ${
+                        decisionDraft[lv.id] === 'approved'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-slate-700 border-slate-200 dark:bg-[#1A202E] dark:text-slate-200 dark:border-[#2A3347]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDecisionDraft((p) => ({ ...p, [lv.id]: 'rejected' }))}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold border transition-colors ${
+                        decisionDraft[lv.id] === 'rejected'
+                          ? 'bg-red-600 text-white border-red-600'
+                          : 'bg-white text-slate-700 border-slate-200 dark:bg-[#1A202E] dark:text-slate-200 dark:border-[#2A3347]'
+                      }`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                    <Input
+                      value={remarksDraft[lv.id] ?? ''}
+                      onChange={(e) => setRemarksDraft((p) => ({ ...p, [lv.id]: e.target.value }))}
+                      placeholder="Optional approval/rejection remarks..."
+                      className="flex-1 min-w-[180px]"
+                    />
+                  </div>
+                  <SaveActionBar
+                    guardKey={`leave-decision-${lv.id}`}
+                    label={
+                      decisionDraft[lv.id] === 'approved'
+                        ? 'Save Decision (Approve)'
+                        : decisionDraft[lv.id] === 'rejected'
+                        ? 'Save Decision (Reject)'
+                        : 'Save Decision'
+                    }
+                    isDirty={Boolean(decisionDraft[lv.id])}
+                    disabled={!decisionDraft[lv.id]}
+                    isPreviewMode={isPreviewMode}
+                    onSave={(): SaveResult => {
+                      const chosen = decisionDraft[lv.id];
+                      if (!chosen) return { ok: false, error: 'Select Approve or Reject before saving.' };
+                      campusService.reviewLeaveApplication(
+                        lv.id,
+                        chosen,
+                        remarksDraft[lv.id]?.trim() ||
+                          `${chosen === 'approved' ? 'Approved' : 'Rejected'} by ${user.fullName}`
+                      );
+                      return {
+                        ok: true,
+                        message: chosen === 'approved' ? 'Leave Approved & Saved' : 'Leave Rejected & Saved',
+                      };
+                    }}
                   />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    onClick={() => {
-                      campusService.reviewLeaveApplication(
-                        lv.id,
-                        'approved',
-                        remarksDraft[lv.id]?.trim() || `Approved by ${user.fullName}`
-                      );
-                      pushToast('Leave Approved', `${lv.studentName} approved.`, 'success');
-                    }}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="danger"
-                    onClick={() => {
-                      campusService.reviewLeaveApplication(
-                        lv.id,
-                        'rejected',
-                        remarksDraft[lv.id]?.trim() || `Rejected by ${user.fullName}`
-                      );
-                      pushToast('Leave Rejected', `${lv.studentName} declined.`, 'info');
-                    }}
-                  >
-                    <XCircle className="w-3.5 h-3.5" /> Reject
-                  </Button>
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { ModuleErrorBoundary } from '@/components/ui/ModuleErrorBoundary';
+import { useUnsavedChanges } from '@/context/UnsavedChangesContext';
 import { cn } from '@/lib/cn';
 
 interface BottomSheetDrawerProps {
@@ -29,6 +30,11 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
 }) => {
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const startYRef = useRef<number | null>(null);
+  const { confirmDiscardIfDirty } = useUnsavedChanges();
+
+  const requestClose = () => {
+    if (confirmDiscardIfDirty()) onClose();
+  };
 
   useEffect(() => {
     if (!isOpen) {
@@ -39,7 +45,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') requestClose();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -47,7 +53,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, confirmDiscardIfDirty]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -63,7 +69,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
 
   const handleTouchEnd = () => {
     if (dragOffsetY > 90) {
-      onClose();
+      requestClose();
     }
     setDragOffsetY(0);
     startYRef.current = null;
@@ -72,7 +78,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
   return createPortal(
     <div
       className="fixed inset-0 z-[70] bg-[#090D16]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in no-print"
-      onClick={onClose}
+      onClick={requestClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -109,7 +115,7 @@ export const BottomSheetDrawer: React.FC<BottomSheetDrawerProps> = ({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 active:scale-90 transition-all"
               aria-label="Close drawer"
             >

@@ -5,6 +5,7 @@ import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { QrCodeCard } from '@/components/widgets/QrCodeCard';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -29,6 +30,10 @@ export const HostelPage: React.FC = () => {
   const [expectedReturnAt, setExpectedReturnAt] = useState('2026-12-28 18:00');
   const [shift, setShift] = useState<'morning' | 'night'>('morning');
   const [execHostelFilter, setExecHostelFilter] = useState<string>('ALL');
+  const [stagedRollCall, setStagedRollCall] = useState<
+    Record<string, 'in_hostel' | 'out_pass' | 'on_leave' | 'absent'>
+  >({});
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot || !user) {
     return <SkeletonBlock className="h-72" />;
@@ -90,9 +95,10 @@ export const HostelPage: React.FC = () => {
     (r) => r.studentUserId === user.id && r.shift === 'morning'
   );
 
-  const handleRequestOutpass = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!destination.trim() || !reason.trim()) return;
+  const handleRequestOutpass = (): SaveResult => {
+    if (!destination.trim() || !reason.trim()) {
+      return { ok: false, error: 'Enter both destination and reason before saving.' };
+    }
     try {
       campusService.requestHostelOutpass({
         studentUserId: user.id,
@@ -101,11 +107,11 @@ export const HostelPage: React.FC = () => {
         departureAt,
         expectedReturnAt,
       });
-      pushToast('Outpass Requested', 'Sent to your Hostel Warden for approval.', 'success');
       setDestination('');
       setReason('');
+      return { ok: true, message: 'Outpass Saved & Sent' };
     } catch (err) {
-      pushToast('Blocked', err instanceof Error ? err.message : 'Action rejected.', 'error');
+      return { ok: false, error: err instanceof Error ? err.message : 'Action rejected.' };
     }
   };
 
@@ -135,20 +141,32 @@ export const HostelPage: React.FC = () => {
     pushToast('Overdue Flag Updated', 'Return monitoring updated live.', 'info');
   };
 
-  const handleMarkRollCall = (
+  const handleStageRollCall = (
     studentUserId: string,
     status: 'in_hostel' | 'out_pass' | 'on_leave' | 'absent'
   ) => {
+    setStagedRollCall((prev) => ({ ...prev, [studentUserId]: status }));
+  };
+
+  const handleSaveRollCall = (): SaveResult => {
+    const entries = Object.entries(stagedRollCall);
+    if (entries.length === 0) {
+      return { ok: false, error: 'Mark at least one student before saving roll call.' };
+    }
     try {
-      campusService.updateHostelRollCall({
-        studentUserId,
-        wardenHostelId: activeHostelId,
-        shift,
-        status,
+      entries.forEach(([studentUserId, status]) => {
+        campusService.updateHostelRollCall({
+          studentUserId,
+          wardenHostelId: activeHostelId,
+          shift,
+          status,
+        });
       });
-      pushToast('Hostel Roll Call Updated', `Marked ${status.replace('_', ' ').toUpperCase()}.`, 'success');
+      const count = entries.length;
+      setStagedRollCall({});
+      return { ok: true, message: `Roll Call Saved (${count})` };
     } catch (err) {
-      pushToast('Isolation Guard', err instanceof Error ? err.message : 'Denied.', 'error');
+      return { ok: false, error: err instanceof Error ? err.message : 'Isolation guard rejected save.' };
     }
   };
 
@@ -197,13 +215,22 @@ export const HostelPage: React.FC = () => {
               Live Status: {(myLiveEntry?.status ?? 'in_hostel').replace('_', '-').toUpperCase()}
             </Badge>
           </div>
-          <form onSubmit={handleRequestOutpass} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Destination" required />
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" required />
-            <Input value={departureAt} onChange={(e) => setDepartureAt(e.target.value)} placeholder="Departure IST" />
-            <Input value={expectedReturnAt} onChange={(e) => setExpectedReturnAt(e.target.value)} placeholder="Return IST" />
-            <Button type="submit" variant="primary">Request Outpass</Button>
-          </form>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Destination" />
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" />
+              <Input value={departureAt} onChange={(e) => setDepartureAt(e.target.value)} placeholder="Departure IST" />
+              <Input value={expectedReturnAt} onChange={(e) => setExpectedReturnAt(e.target.value)} placeholder="Return IST" />
+            </div>
+            <SaveActionBar
+              guardKey="hostel-outpass"
+              label="Save & Submit Outpass"
+              isDirty={Boolean(destination.trim() || reason.trim())}
+              disabled={!destination.trim() || !reason.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleRequestOutpass}
+            />
+          </div>
         </Card>
       )}
 
@@ -254,22 +281,35 @@ export const HostelPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {(['in_hostel', 'out_pass', 'on_leave', 'absent'] as const).map((opt) => (
-                      <Button
-                        key={opt}
-                        type="button"
-                        size="sm"
-                        variant={current?.status === opt ? 'primary' : 'outline'}
-                        onClick={() => handleMarkRollCall(st.id, opt)}
-                      >
-                        {opt.replace('_', '-')}
-                      </Button>
-                    ))}
+                    {(['in_hostel', 'out_pass', 'on_leave', 'absent'] as const).map((opt) => {
+                      const activeStatus = stagedRollCall[st.id] ?? current?.status;
+                      return (
+                        <Button
+                          key={opt}
+                          type="button"
+                          size="sm"
+                          variant={activeStatus === opt ? 'primary' : 'outline'}
+                          onClick={() => handleStageRollCall(st.id, opt)}
+                        >
+                          {opt.replace('_', '-')}
+                        </Button>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
           </div>
+          <SaveActionBar
+            sticky
+            guardKey="hostel-rollcall"
+            label="Save Hostel Attendance"
+            isDirty={Object.keys(stagedRollCall).length > 0}
+            disabled={Object.keys(stagedRollCall).length === 0}
+            summary={Object.keys(stagedRollCall).length > 0 ? `${Object.keys(stagedRollCall).length} updated` : undefined}
+            isPreviewMode={isPreviewMode}
+            onSave={handleSaveRollCall}
+          />
         </Card>
       )}
 

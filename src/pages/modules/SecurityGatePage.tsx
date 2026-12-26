@@ -6,6 +6,7 @@ import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { paginateArray } from '@/lib/pagination';
 import { campusService } from '@/services/campusService';
 import { PaginationBar } from '@/components/ui/PaginationBar';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -31,6 +32,7 @@ export const SecurityGatePage: React.FC = () => {
   const [vehicleNo, setVehicleNo] = useState('');
   const [visitorNotes, setVisitorNotes] = useState('');
   const [page, setPage] = useState(1);
+  const isPreviewMode = Boolean(user?.isDemo);
 
   useEffect(() => {
     return () => {
@@ -95,24 +97,26 @@ export const SecurityGatePage: React.FC = () => {
     }
   };
 
-  const handleLogVisitor = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!visitorName.trim()) return;
+  const handleLogVisitor = (): SaveResult => {
+    if (!visitorName.trim()) {
+      return { ok: false, error: 'Please enter the visitor or parent name.' };
+    }
+    const loggedName = visitorName.trim();
     campusService.mutate((draft) => {
       draft.checkpointLogs.unshift({
         id: `chk-${Date.now()}`,
-        subjectName: visitorName,
+        subjectName: loggedName,
         action: 'visitor_in',
-        vehicleNo: vehicleNo || undefined,
+        vehicleNo: vehicleNo.trim() || undefined,
         guardName: user.fullName,
-        notes: visitorNotes || 'Campus visitor checked in at Main Gate',
+        notes: visitorNotes.trim() || 'Campus visitor checked in at Main Gate',
         createdAt: 'Just now (IST)',
       });
     });
-    pushToast('Visitor Entry Logged', `${visitorName} logged at Main Gate.`, 'success');
     setVisitorName('');
     setVehicleNo('');
     setVisitorNotes('');
+    return { ok: true, message: `Checkpoint Saved: ${loggedName}` };
   };
 
   return (
@@ -161,7 +165,7 @@ export const SecurityGatePage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] border-b border-[#E2E8F0] pb-2.5 flex items-center gap-1.5">
             <Car className="w-4 h-4 text-[#0A192F]" /> Visitor & Vehicle Gate Registry
           </h2>
-          <form onSubmit={handleLogVisitor} className="space-y-3">
+          <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
                 value={visitorName}
@@ -176,17 +180,20 @@ export const SecurityGatePage: React.FC = () => {
                 className="font-mono uppercase"
               />
             </div>
-            <div className="flex gap-2">
-              <Input
-                value={visitorNotes}
-                onChange={(e) => setVisitorNotes(e.target.value)}
-                placeholder="Visiting Purpose / Host Office"
-              />
-              <Button type="submit" variant="primary" className="shrink-0">
-                Log Entry
-              </Button>
-            </div>
-          </form>
+            <Input
+              value={visitorNotes}
+              onChange={(e) => setVisitorNotes(e.target.value)}
+              placeholder="Visiting Purpose / Host Office"
+            />
+            <SaveActionBar
+              guardKey="security-visitor"
+              label="Save Checkpoint Entry"
+              isDirty={Boolean(visitorName.trim() || vehicleNo.trim() || visitorNotes.trim())}
+              disabled={!visitorName.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handleLogVisitor}
+            />
+          </div>
         </Card>
       </div>
 

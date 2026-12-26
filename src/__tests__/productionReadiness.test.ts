@@ -20,6 +20,7 @@ import {
   parseStudentImportCsv,
 } from '@/lib/csvParser';
 import { campusService } from '@/services/campusService';
+import { formatIstSavedTime } from '@/components/ui/SaveActionBar';
 
 describe('Core app reliability & security checks', () => {
   beforeEach(() => {
@@ -158,5 +159,21 @@ describe('Core app reliability & security checks', () => {
     expect(checked.valid).toHaveLength(1);
     expect(checked.valid[0].roles).toEqual(['faculty', 'class_incharge']);
     expect(checked.errors).toHaveLength(3);
+  });
+
+  it('formats IST confirmation timestamps and returns anonymous complaint tracking codes safely', () => {
+    const ts = formatIstSavedTime(new Date('2026-12-26T10:45:00Z'));
+    expect(ts).toMatch(/IST$/);
+    const saved = campusService.submitComplaint({
+      isAnonymous: true,
+      submittedBy: 'usr-std-aditya',
+      submittedByName: 'Aditya Nanda',
+      category: 'Infrastructure',
+      priority: 'medium',
+      description: 'Projector cable in room 204 is loose.',
+    });
+    expect(saved.trackingCode).toMatch(/^GRV-2026-/);
+    expect(saved.submittedBy).toBeNull();
+    expect(saved.submittedByName).toBeNull();
   });
 });

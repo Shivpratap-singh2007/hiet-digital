@@ -25,14 +25,16 @@ import {
 } from '@/lib/csvParser';
 import type { HostelRecord } from '@/types';
 import { AdvancedDisclosure } from '@/components/ui/AdvancedDisclosure';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { Badge, Button, Card, Select, Textarea } from '@/components/ui/Primitives';
 import { cn } from '@/lib/cn';
 
 interface BulkStudentImportCardProps {
   departments: { id: string; code: string; name: string }[];
   hostels: HostelRecord[];
-  onImportValidRows: (rows: ParsedStudentCsvRow[], targetDeptId: string) => void;
-  onImportStaffRows: (rows: ParsedFacultyStaffRow[], targetDeptId: string) => void | Promise<void>;
+  isPreviewMode?: boolean;
+  onImportValidRows: (rows: ParsedStudentCsvRow[], targetDeptId: string) => SaveResult | Promise<SaveResult>;
+  onImportStaffRows: (rows: ParsedFacultyStaffRow[], targetDeptId: string) => SaveResult | Promise<SaveResult>;
 }
 
 function formatFileSize(bytes: number): string {
@@ -44,6 +46,7 @@ function formatFileSize(bytes: number): string {
 export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   departments,
   hostels,
+  isPreviewMode = false,
   onImportValidRows,
   onImportStaffRows,
 }) => {
@@ -54,7 +57,6 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [parsing, setParsing] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [studentResult, setStudentResult] = useState<CsvParseSummary<ParsedStudentCsvRow> | null>(null);
   const [staffResult, setStaffResult] = useState<CsvParseSummary<ParsedFacultyStaffRow> | null>(null);
@@ -130,18 +132,21 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
     }
   };
 
-  const handleImport = async () => {
+  const handleImport = async (): Promise<SaveResult> => {
     if (isStaff) {
-      if (!staffResult || staffResult.valid.length === 0) return;
-      setImporting(true);
-      await onImportStaffRows(staffResult.valid, targetDeptId);
-      setImporting(false);
-      resetInputs();
-      return;
+      if (!staffResult || staffResult.valid.length === 0) {
+        return { ok: false, error: 'No valid staff rows ready to save.' };
+      }
+      const res = await onImportStaffRows(staffResult.valid, targetDeptId);
+      if (res.ok) resetInputs();
+      return res;
     }
-    if (!studentResult || studentResult.valid.length === 0) return;
-    onImportValidRows(studentResult.valid, targetDeptId);
-    resetInputs();
+    if (!studentResult || studentResult.valid.length === 0) {
+      return { ok: false, error: 'No valid student rows ready to save.' };
+    }
+    const res = await onImportValidRows(studentResult.valid, targetDeptId);
+    if (res.ok) resetInputs();
+    return res;
   };
 
   const validCount = isStaff ? staffResult?.valid.length ?? 0 : studentResult?.valid.length ?? 0;
@@ -521,27 +526,24 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         </div>
       )}
 
-      {/* Primary Import Action */}
-      <Button
-        type="button"
-        variant="primary"
-        className="w-full h-11 rounded-xl"
-        disabled={validCount === 0 || parsing || importing}
-        onClick={() => void handleImport()}
-      >
-        <Upload className="w-4 h-4" />
-        <span>
-          {importing
-            ? 'Importing...'
-            : isStaff
-            ? validCount === 0
-              ? 'Import Valid Staff'
-              : `Import ${validCount} Valid Staff`
-            : validCount === 0
-            ? 'Import Valid Students'
-            : `Import ${validCount} Valid ${validCount === 1 ? 'Student' : 'Students'}`}
-        </span>
-      </Button>
+      {/* Explicit Save & Import Confirmation Bar */}
+      <SaveActionBar
+        guardKey="bulk-import"
+        label={
+          validCount === 0
+            ? 'Save & Import Records'
+            : `Save & Import ${validCount} ${validCount === 1 ? 'Record' : 'Records'}`
+        }
+        isDirty={validCount > 0}
+        disabled={validCount === 0 || parsing}
+        isPreviewMode={isPreviewMode}
+        summary={
+          validCount > 0
+            ? `${validCount} valid ${isStaff ? 'staff' : 'student'} ${validCount === 1 ? 'row' : 'rows'} staged`
+            : undefined
+        }
+        onSave={handleImport}
+      />
     </Card>
   );
 };

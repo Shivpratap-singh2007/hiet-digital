@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { PackageSearch, ShieldCheck } from 'lucide-react';
+import { PackageSearch } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { formatIstDateTime } from '@/lib/istDate';
-import { useToast } from '@/components/ui/ToastProvider';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import {
   Badge,
-  Button,
   Card,
   Input,
   PageHeader,
@@ -19,7 +18,7 @@ export const LostFoundPage: React.FC = () => {
   const { user } = useAuth();
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
-  const { pushToast } = useToast();
+  const isPreviewMode = Boolean(user?.isDemo);
 
   const [itemTitle, setItemTitle] = useState('');
   const [foundLocation, setFoundLocation] = useState('');
@@ -30,30 +29,31 @@ export const LostFoundPage: React.FC = () => {
     return <SkeletonBlock className="h-72" />;
   }
 
-  const handlePostItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!itemTitle.trim() || !foundLocation.trim()) return;
+  const handlePostItem = (): SaveResult => {
+    if (!itemTitle.trim() || !foundLocation.trim()) {
+      return { ok: false, error: 'Item name and location found are required.' };
+    }
+    const trackingId = `LF-${Date.now().toString().slice(-5)}`;
     campusService.mutate((draft) => {
       draft.lostFoundItems.unshift({
-        id: `lf-${Date.now()}`,
-        itemTitle,
-        foundLocation,
-        hiddenVerificationHint: hiddenHint || 'Owner must identify unique mark or contents.',
+        id: trackingId,
+        itemTitle: itemTitle.trim(),
+        foundLocation: foundLocation.trim(),
+        hiddenVerificationHint: hiddenHint.trim() || 'Owner must identify unique mark or contents.',
         status: 'unclaimed',
         createdAt: new Date().toISOString(),
       });
     });
-    pushToast('Found Item Posted', 'Security Verification Desk updated.', 'success');
     setItemTitle('');
     setFoundLocation('');
     setHiddenHint('');
+    return { ok: true, message: `Saved • Ref ${trackingId}` };
   };
 
-  const handleClaim = (id: string) => {
+  const handleClaim = (id: string): SaveResult => {
     const proof = proofDraft[id]?.trim();
     if (!proof) {
-      pushToast('Proof Needed', 'Describe a unique mark/sticker to verify ownership.', 'error');
-      return;
+      return { ok: false, error: 'Describe a unique mark or sticker to verify ownership.' };
     }
     campusService.mutate((draft) => {
       const item = draft.lostFoundItems.find((i) => i.id === id);
@@ -64,10 +64,10 @@ export const LostFoundPage: React.FC = () => {
       }
     });
     setProofDraft((p) => ({ ...p, [id]: '' }));
-    pushToast('Claim Submitted', 'Visit Security / Admin Desk with ID to complete handover.', 'info');
+    return { ok: true, message: 'Claim Saved' };
   };
 
-  const handleHandover = (id: string) => {
+  const handleHandover = (id: string): SaveResult => {
     campusService.mutate((draft) => {
       const item = draft.lostFoundItems.find((i) => i.id === id);
       if (item) {
@@ -76,7 +76,7 @@ export const LostFoundPage: React.FC = () => {
         item.handedOverAt = formatIstDateTime(new Date());
       }
     });
-    pushToast('Handover Logged', 'Item handed over after ownership check.', 'success');
+    return { ok: true, message: 'Handover Saved' };
   };
 
   return (
@@ -92,12 +92,21 @@ export const LostFoundPage: React.FC = () => {
           <h2 className="text-sm font-extrabold text-[#090D16] flex items-center gap-1.5">
             <PackageSearch className="w-4 h-4 text-[#0A192F]" /> Log Found Item
           </h2>
-          <form onSubmit={handlePostItem} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <Input value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder="Item Name" required />
-            <Input value={foundLocation} onChange={(e) => setFoundLocation(e.target.value)} placeholder="Where Found" required />
-            <Input value={hiddenHint} onChange={(e) => setHiddenHint(e.target.value)} placeholder="Staff-Only Verification Secret" />
-            <Button type="submit" variant="primary">Post to Desk</Button>
-          </form>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Input value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} placeholder="Item Name" required />
+              <Input value={foundLocation} onChange={(e) => setFoundLocation(e.target.value)} placeholder="Where Found" required />
+              <Input value={hiddenHint} onChange={(e) => setHiddenHint(e.target.value)} placeholder="Staff-Only Verification Secret" />
+            </div>
+            <SaveActionBar
+              guardKey="lostfound-post"
+              label="Save & Submit"
+              isDirty={Boolean(itemTitle.trim() || foundLocation.trim() || hiddenHint.trim())}
+              disabled={!itemTitle.trim() || !foundLocation.trim()}
+              isPreviewMode={isPreviewMode}
+              onSave={handlePostItem}
+            />
+          </div>
         </Card>
       )}
 
@@ -128,22 +137,30 @@ export const LostFoundPage: React.FC = () => {
               </p>
             )}
             {item.status === 'unclaimed' && (
-              <div className="flex gap-2 pt-1">
+              <div className="space-y-2 pt-1">
                 <Input
                   value={proofDraft[item.id] ?? ''}
                   onChange={(e) => setProofDraft((p) => ({ ...p, [item.id]: e.target.value }))}
                   placeholder="Describe identifying mark/proof to claim..."
                 />
-                <Button type="button" size="sm" variant="primary" className="shrink-0" onClick={() => handleClaim(item.id)}>
-                  Submit Claim
-                </Button>
+                <SaveActionBar
+                  guardKey={`lf-claim-${item.id}`}
+                  label="Save & Submit"
+                  isDirty={Boolean(proofDraft[item.id]?.trim())}
+                  disabled={!proofDraft[item.id]?.trim()}
+                  isPreviewMode={isPreviewMode}
+                  onSave={() => handleClaim(item.id)}
+                />
               </div>
             )}
             {!isStudent && item.status !== 'handed_over' && (
               <div className="pt-1">
-                <Button type="button" size="sm" variant="outline" onClick={() => handleHandover(item.id)}>
-                  <ShieldCheck className="w-3.5 h-3.5" /> Verify & Log Handover
-                </Button>
+                <SaveActionBar
+                  guardKey={`lf-handover-${item.id}`}
+                  label="Save Handover"
+                  isPreviewMode={isPreviewMode}
+                  onSave={() => handleHandover(item.id)}
+                />
               </div>
             )}
           </Card>

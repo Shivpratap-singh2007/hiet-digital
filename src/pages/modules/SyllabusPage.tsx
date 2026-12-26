@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { BookOpen, CheckCircle2, Plus } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { getIstDateString } from '@/lib/istDate';
+import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   Badge,
@@ -16,6 +18,7 @@ import {
 } from '@/components/ui/Primitives';
 
 export const SyllabusPage: React.FC = () => {
+  const { user } = useAuth();
   const { isStudent } = useRole();
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
@@ -23,24 +26,38 @@ export const SyllabusPage: React.FC = () => {
   const [newSubjectId, setNewSubjectId] = useState('sub-btcs104');
   const [newTitle, setNewTitle] = useState('');
   const [newTopics, setNewTopics] = useState('');
+  const [stagedUnits, setStagedUnits] = useState<Record<string, boolean>>({});
+  const isPreviewMode = Boolean(user?.isDemo);
 
   if (isLoading || !snapshot) {
     return <SkeletonBlock className="h-72" />;
   }
 
   const totalUnits = snapshot.syllabusUnits.length;
-  const completedUnits = snapshot.syllabusUnits.filter((u) => u.isCompleted).length;
+  const completedUnits = snapshot.syllabusUnits.filter(
+    (u) => stagedUnits[u.id] ?? u.isCompleted
+  ).length;
   const overallCoveragePct = totalUnits > 0 ? Math.round((completedUnits / totalUnits) * 100) : 0;
+  const dirtyUnitCount = Object.keys(stagedUnits).length;
 
-  const toggleUnit = (unitId: string) => {
+  const toggleUnit = (unitId: string, currentVal: boolean) => {
     if (isStudent) return;
+    setStagedUnits((prev) => ({ ...prev, [unitId]: !currentVal }));
+  };
+
+  const handleSaveSyllabus = (): SaveResult => {
+    if (dirtyUnitCount === 0) return { ok: true, message: 'No changes to save' };
     campusService.mutate((draft) => {
-      const unit = draft.syllabusUnits.find((u) => u.id === unitId);
-      if (!unit) return;
-      unit.isCompleted = !unit.isCompleted;
-      unit.completedAt = unit.isCompleted ? getIstDateString() : null;
+      Object.entries(stagedUnits).forEach(([unitId, completed]) => {
+        const unit = draft.syllabusUnits.find((u) => u.id === unitId);
+        if (!unit) return;
+        unit.isCompleted = completed;
+        unit.completedAt = completed ? getIstDateString() : null;
+      });
     });
-    pushToast('Syllabus Updated', 'Chapter coverage percentage recalculated.', 'success');
+    const pctNow = overallCoveragePct;
+    setStagedUnits({});
+    return { ok: true, message: `Syllabus Saved (${pctNow}% Completed)` };
   };
 
   const handleAddUnit = (e: React.FormEvent) => {
@@ -142,10 +159,12 @@ export const SyllabusPage: React.FC = () => {
                 <p className="text-xs text-[#475569]">No syllabus units added yet.</p>
               ) : (
                 <div className="space-y-2">
-                  {units.map((unit) => (
+                  {units.map((unit) => {
+                    const effectiveDone = stagedUnits[unit.id] ?? unit.isCompleted;
+                    return (
                     <div
                       key={unit.id}
-                      onClick={() => toggleUnit(unit.id)}
+                      onClick={() => toggleUnit(unit.id, effectiveDone)}
                       className={`rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 flex items-center justify-between gap-3 ${
                         !isStudent ? 'cursor-pointer hover:border-[#0A192F]' : ''
                       }`}
@@ -156,18 +175,32 @@ export const SyllabusPage: React.FC = () => {
                         </p>
                         <p className="text-[11px] text-[#475569]">{unit.topicsSummary}</p>
                       </div>
-                      <Badge tone={unit.isCompleted ? 'safe' : 'pending'}>
+                      <Badge tone={effectiveDone ? 'safe' : 'pending'}>
                         <CheckCircle2 className="w-3 h-3" />
-                        {unit.isCompleted ? `Done (${unit.completedAt ?? ''})` : 'In Progress'}
+                        {effectiveDone ? `Done${unit.completedAt ? ` (${unit.completedAt})` : ''}` : 'In Progress'}
                       </Badge>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
             </Card>
           );
         })}
       </div>
+
+      {!isStudent && (
+        <SaveActionBar
+          sticky
+          guardKey="syllabus-progress"
+          label="Save Syllabus Progress"
+          isDirty={dirtyUnitCount > 0}
+          disabled={dirtyUnitCount === 0}
+          summary={`${overallCoveragePct}% Completed`}
+          isPreviewMode={isPreviewMode}
+          onSave={handleSaveSyllabus}
+        />
+      )}
     </div>
   );
 };
