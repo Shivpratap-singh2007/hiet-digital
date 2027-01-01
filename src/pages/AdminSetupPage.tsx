@@ -161,31 +161,136 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     return { ok: true, message: `Reset ${count} ${count === 1 ? 'Device' : 'Devices'}` };
   };
 
-  const extractFunctionError = async (err: unknown): Promise<string> => {
-    if (err && typeof err === 'object') {
-      const ctx = (err as { context?: { json?: () => Promise<{ error?: string }> } }).context;
-      if (ctx && typeof ctx.json === 'function') {
+  const getAccessTokenWithTimeout = async (): Promise<string | null> => {
+    const readFallbackLocalToken = (): string | null => {
+      if (typeof window === 'undefined') return null;
+      try {
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const k = window.localStorage.key(i);
+          if (k && /^sb-.+-auth-token$/.test(k)) {
+            const raw = window.localStorage.getItem(k);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw) as { access_token?: string; currentSession?: { access_token?: string } };
+            const tok = parsed.access_token ?? parsed.currentSession?.access_token;
+            if (tok && typeof tok === 'string') return tok;
+          }
+        }
+      } catch {
+        // Ignore storage read issues
+      }
+      return null;
+    };
+
+    if (!supabase) return readFallbackLocalToken();
+
+    try {
+      const sessionPromise = supabase.auth.getSession();
+      const timeoutPromise = new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), 3_000);
+      });
+      const result = await Promise.race([sessionPromise, timeoutPromise]);
+      const liveToken = result?.data?.session?.access_token ?? null;
+      return liveToken ?? readFallbackLocalToken();
+    } catch {
+      return readFallbackLocalToken();
+    }
+  };
+
+  const callProvisionEdgeFunction = async (
+    payload: {
+      duplicateMode: DuplicateImportMode;
+      defaultBranchCode: string;
+      users: Record<string, unknown>[];
+    },
+    onStep: (label: string) => void
+  ): Promise<{ ok: true; outcome: BulkImportOutcome } | { ok: false; error: string }> => {
+    const baseUrl = String(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '');
+    const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
+    if (!baseUrl || !anonKey) {
+      return { ok: false, error: 'Failed at Step 1/4: Backend URL or public key is not configured.' };
+    }
+
+    onStep('Step 1/4: Checking admin session...');
+    const token = await getAccessTokenWithTimeout();
+    if (!token) {
+      return {
+        ok: false,
+        error: 'Failed at Step 1/4: Admin session token missing or expired. Please sign out and sign in again.',
+      };
+    }
+
+    onStep(`Step 2/4: Sending ${payload.users.length} row(s) to server...`);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
+
+    try {
+      const response = await fetch(`${baseUrl}/functions/v1/provision-campus-users`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: anonKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      onStep('Step 3/4: Saving accounts & profiles...');
+      const rawText = await response.text();
+      type ProvisionResponse = Partial<BulkImportOutcome> & { ok?: boolean; error?: string };
+      let parsed: ProvisionResponse | null = null;
+      if (rawText) {
         try {
-          const parsed = await ctx.json();
-          if (parsed?.error) return parsed.error;
+          parsed = JSON.parse(rawText) as ProvisionResponse;
         } catch {
-          // Fall through
+          parsed = null;
         }
       }
-      if ('message' in err && typeof (err as { message?: unknown }).message === 'string') {
-        return (err as { message: string }).message;
+      const data = parsed as ProvisionResponse | null;
+
+      if (!response.ok || data?.ok === false) {
+        const detail = data?.error || rawText.slice(0, 200) || response.statusText || 'Unknown error';
+        return {
+          ok: false,
+          error: `Failed at Step 3/4 (HTTP ${response.status}): ${detail}`,
+        };
       }
+
+      onStep('Step 4/4: Refreshing dashboard counts...');
+      await queryClient.invalidateQueries({ queryKey: ['live-admin-counts'] });
+
+      return {
+        ok: true,
+        outcome: {
+          addedCount: Number(data?.addedCount ?? 0),
+          updatedCount: Number(data?.updatedCount ?? 0),
+          skippedCount: Number(data?.skippedCount ?? 0),
+          failedRows: Array.isArray(data?.failedRows) ? data.failedRows : [],
+          defaultPassword: data?.defaultPassword ?? 'Hiet@2026',
+        },
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return {
+          ok: false,
+          error: 'Failed at Step 2/4: Request timed out after 15 seconds — server did not respond. Please retry.',
+        };
+      }
+      return {
+        ok: false,
+        error: `Failed at Step 2/4: ${err instanceof Error ? err.message : 'Network error calling import endpoint.'}`,
+      };
+    } finally {
+      window.clearTimeout(timer);
     }
-    return 'Bulk import request failed. Please verify your connection and retry.';
   };
 
   const handleImportValidStudents = async (
     rows: ParsedStudentCsvRow[],
     targetDeptId: string,
-    duplicateMode: DuplicateImportMode
+    duplicateMode: DuplicateImportMode,
+    onStep: (label: string) => void
   ): Promise<SaveResult & { outcome?: BulkImportOutcome }> => {
-    const ok = await ensureStepUp(`Import ${rows.length} student record(s)`);
-    if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     const defaultBranchCode = targetDept?.code ?? 'CSE';
     const isLive = Boolean(isSupabaseConfigured && supabase && user && !user.isDemo);
@@ -198,7 +303,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
       defaultPassword: isLive ? 'Hiet@2026' : undefined,
     };
 
-    if (isLive && supabase) {
+    if (isLive) {
       const payloadUsers = rows.map((row) => ({
         entity_type: 'students' as const,
         roll_no: row.roll_no,
@@ -212,24 +317,14 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
         parent_phone: row.parent_phone || null,
         roles: ['student'],
       }));
-      const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
-        body: { duplicateMode, defaultBranchCode, users: payloadUsers },
-      });
-      if (fnErr) {
-        return { ok: false, error: await extractFunctionError(fnErr) };
-      }
-      const parsed = (fnData as Partial<BulkImportOutcome> & { error?: string } | null);
-      if (parsed?.error) {
-        return { ok: false, error: parsed.error };
-      }
-      outcome = {
-        addedCount: Number(parsed?.addedCount ?? 0),
-        updatedCount: Number(parsed?.updatedCount ?? 0),
-        skippedCount: Number(parsed?.skippedCount ?? 0),
-        failedRows: Array.isArray(parsed?.failedRows) ? parsed.failedRows : [],
-        defaultPassword: parsed?.defaultPassword ?? 'Hiet@2026',
-      };
-      void queryClient.invalidateQueries({ queryKey: ['live-admin-counts'] });
+      const res = await callProvisionEdgeFunction(
+        { duplicateMode, defaultBranchCode, users: payloadUsers },
+        onStep
+      );
+      if (!res.ok) return { ok: false, error: res.error };
+      outcome = res.outcome;
+    } else {
+      onStep('Step 4/4: Updating preview roster...');
     }
 
     campusService.mutate((draft) => {
@@ -310,10 +405,9 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
   const handleImportValidStaff = async (
     rows: ParsedFacultyStaffRow[],
     targetDeptId: string,
-    duplicateMode: DuplicateImportMode
+    duplicateMode: DuplicateImportMode,
+    onStep: (label: string) => void
   ): Promise<SaveResult & { outcome?: BulkImportOutcome }> => {
-    const ok = await ensureStepUp(`Import ${rows.length} faculty/staff record(s)`);
-    if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     const defaultBranchCode = defaultDept?.code ?? 'CSE';
     const isLive = Boolean(isSupabaseConfigured && supabase && user && !user.isDemo);
@@ -326,7 +420,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
       defaultPassword: isLive ? 'Hiet@2026' : undefined,
     };
 
-    if (isLive && supabase) {
+    if (isLive) {
       const payloadUsers = rows.map((row) => ({
         entity_type: 'staff' as const,
         employee_code: row.employee_id,
@@ -339,24 +433,14 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
         hostel_name: row.hostel_name || null,
         designation: row.designation || null,
       }));
-      const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
-        body: { duplicateMode, defaultBranchCode, users: payloadUsers },
-      });
-      if (fnErr) {
-        return { ok: false, error: await extractFunctionError(fnErr) };
-      }
-      const parsed = (fnData as Partial<BulkImportOutcome> & { error?: string } | null);
-      if (parsed?.error) {
-        return { ok: false, error: parsed.error };
-      }
-      outcome = {
-        addedCount: Number(parsed?.addedCount ?? 0),
-        updatedCount: Number(parsed?.updatedCount ?? 0),
-        skippedCount: Number(parsed?.skippedCount ?? 0),
-        failedRows: Array.isArray(parsed?.failedRows) ? parsed.failedRows : [],
-        defaultPassword: parsed?.defaultPassword ?? 'Hiet@2026',
-      };
-      void queryClient.invalidateQueries({ queryKey: ['live-admin-counts'] });
+      const res = await callProvisionEdgeFunction(
+        { duplicateMode, defaultBranchCode, users: payloadUsers },
+        onStep
+      );
+      if (!res.ok) return { ok: false, error: res.error };
+      outcome = res.outcome;
+    } else {
+      onStep('Step 4/4: Updating preview roster...');
     }
 
     campusService.mutate((draft) => {
@@ -719,6 +803,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
           departments={snapshot.departments}
           hostels={snapshot.hostels}
           isPreviewMode={isPreviewMode}
+          onEnsureAuthorized={(actionLabel) => ensureStepUp(actionLabel)}
           onImportValidRows={handleImportValidStudents}
           onImportStaffRows={handleImportValidStaff}
         />

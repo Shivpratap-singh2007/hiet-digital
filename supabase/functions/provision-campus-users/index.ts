@@ -1,7 +1,7 @@
-// Supabase Edge Function: Admin-only Bulk CSV/Excel User Provisioning (Students + Faculty & Staff).
-// - Handles CORS preflight cleanly and ALWAYS returns JSON on success & errors.
-// - Resolves branch_code -> department_id, hostel_name/gender -> hostel_id, and auto-finds/creates classes.
-// - Enforces duplicate protection ('skip' | 'update') without EVER overwriting existing passwords, attendance, or sessions.
+// Supabase Edge Function: Fast Admin-only Bulk CSV/Excel User Provisioning (v3).
+// - Deployed with --no-verify-jwt so CORS preflight OPTIONS always returns 200; verifies JWT & admin role inside.
+// - Pre-fetches departments/hostels/classes once (zero unbounded listUsers scans).
+// - Chunks rows in parallel batches of 5 and always returns structured JSON with CORS headers.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const DEFAULT_TEMP_PASSWORD = 'Hiet@2026';
@@ -49,12 +49,16 @@ function jsonResponse(payload: unknown, status: number): Response {
   return new Response(JSON.stringify(payload), { status, headers: CORS_HEADERS });
 }
 
+function isAlreadyRegisteredError(message: string): boolean {
+  return /already.*(registered|exists)|duplicate key/i.test(message);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response('ok', { status: 200, headers: CORS_HEADERS });
   }
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405);
+    return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
   }
 
   try {
@@ -63,20 +67,24 @@ Deno.serve(async (req: Request) => {
     const authHeader = req.headers.get('Authorization') ?? '';
 
     if (!supabaseUrl || !serviceRoleKey) {
-      return jsonResponse({ error: 'Server environment is missing Supabase credentials.' }, 500);
+      return jsonResponse({ ok: false, error: 'Server is missing required backend configuration.' }, 500);
     }
     if (!authHeader.startsWith('Bearer ')) {
-      return jsonResponse({ error: 'Missing Authorization Bearer token.' }, 401);
+      return jsonResponse({ ok: false, error: 'Missing Authorization Bearer token.' }, 401);
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const jwt = authHeader.slice('Bearer '.length);
+    const jwt = authHeader.slice('Bearer '.length).trim();
+    if (!jwt) {
+      return jsonResponse({ ok: false, error: 'Empty session token.' }, 401);
+    }
+
     const { data: callerData, error: callerErr } = await adminClient.auth.getUser(jwt);
     if (callerErr || !callerData.user) {
-      return jsonResponse({ error: 'Invalid or expired session. Please sign in again.' }, 401);
+      return jsonResponse({ ok: false, error: 'Invalid or expired admin session. Please sign in again.' }, 401);
     }
 
     const { data: callerRoles, error: roleCheckErr } = await adminClient
@@ -90,7 +98,7 @@ Deno.serve(async (req: Request) => {
       (callerRoles ?? []).some((r) => r.role === 'admin' || r.role === 'principal');
 
     if (!authorized) {
-      return jsonResponse({ error: 'Admin or Principal permission required for bulk imports.' }, 403);
+      return jsonResponse({ ok: false, error: 'Admin or Principal role required for bulk import.' }, 403);
     }
 
     let body: {
@@ -101,7 +109,7 @@ Deno.serve(async (req: Request) => {
     try {
       body = (await req.json()) as typeof body;
     } catch {
-      return jsonResponse({ error: 'Malformed JSON body.' }, 400);
+      return jsonResponse({ ok: false, error: 'Malformed JSON body.' }, 400);
     }
 
     const duplicateMode: 'skip' | 'update' = body.duplicateMode === 'update' ? 'update' : 'skip';
@@ -109,10 +117,10 @@ Deno.serve(async (req: Request) => {
     const users = Array.isArray(body.users) ? body.users.slice(0, 100) : [];
 
     if (users.length === 0) {
-      return jsonResponse({ error: 'No user rows were provided.' }, 400);
+      return jsonResponse({ ok: false, error: 'No user rows were provided.' }, 400);
     }
 
-    // Load live reference catalogs once (departments, hostels, classes)
+    // Single parallel reference fetch before processing any rows
     const [deptsRes, hostelsRes, classesRes] = await Promise.all([
       adminClient.from('departments').select('id, code, name'),
       adminClient.from('hostels').select('id, code, name, hostel_type'),
@@ -183,28 +191,44 @@ Deno.serve(async (req: Request) => {
 
       const { data: created, error } = await adminClient
         .from('classes')
-        .insert({
-          department_id: deptId,
-          semester,
-          section: cleanSec,
-          academic_year: '2026-27',
-        })
+        .upsert(
+          { department_id: deptId, semester, section: cleanSec, academic_year: '2026-27' },
+          { onConflict: 'department_id,semester,section,academic_year' }
+        )
         .select('id, department_id, semester, section, academic_year')
-        .single();
-      if (error || !created) return null;
+        .maybeSingle();
+
+      if (error || !created) {
+        const { data: retry } = await adminClient
+          .from('classes')
+          .select('id, department_id, semester, section, academic_year')
+          .eq('department_id', deptId)
+          .eq('semester', semester)
+          .eq('section', cleanSec)
+          .maybeSingle();
+        if (retry) {
+          classes.push(retry);
+          return String(retry.id);
+        }
+        return null;
+      }
       classes.push(created);
       return String(created.id);
     };
 
-    // Build auth email lookup once (handles existing auth.users rows even if profile is missing)
-    const authEmailToId = new Map<string, string>();
-    try {
-      const { data: listData } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      for (const u of listData?.users ?? []) {
-        if (u.email) authEmailToId.set(u.email.toLowerCase(), u.id);
+    // Pre-ensure needed classes sequentially (max a few unique combos) so parallel chunks never race
+    const classCache = new Map<string, string | null>();
+    for (const row of users) {
+      const isStudent = row.entity_type === 'students' || Boolean(row.roll_no);
+      if (!isStudent) continue;
+      const deptId = resolveDeptId(row.branch_code);
+      if (!deptId) continue;
+      const semester = Math.min(8, Math.max(1, Number(row.semester ?? 1)));
+      const section = String(row.section ?? 'A').trim().toUpperCase() || 'A';
+      const key = `${deptId}:${semester}:${section}`;
+      if (!classCache.has(key)) {
+        classCache.set(key, await ensureClassId(deptId, semester, section));
       }
-    } catch {
-      // Fall back to per-row profile lookup
     }
 
     let addedCount = 0;
@@ -212,9 +236,8 @@ Deno.serve(async (req: Request) => {
     let skippedCount = 0;
     const failedRows: Array<{ row: number; email: string; message: string }> = [];
 
-    for (let i = 0; i < users.length; i += 1) {
-      const row = users[i];
-      const rowNum = i + 2;
+    const processRow = async (row: ImportUserRow, index: number) => {
+      const rowNum = index + 2;
       const email = String(row.email ?? '').trim().toLowerCase();
       const fullName = String(row.full_name ?? '').trim();
       const isStudent = row.entity_type === 'students' || Boolean(row.roll_no);
@@ -225,21 +248,18 @@ Deno.serve(async (req: Request) => {
 
       if (!email.includes('@') || !fullName) {
         failedRows.push({ row: rowNum, email, message: 'Missing valid email or full name.' });
-        continue;
+        return;
       }
 
       try {
-        // Check existing records by email, roll_no, or employee_code
-        let existingUserId: string | null = authEmailToId.get(email) ?? null;
-
-        if (!existingUserId) {
-          const { data: byEmail } = await adminClient
-            .from('profiles')
-            .select('id')
-            .ilike('email', email)
-            .maybeSingle();
-          if (byEmail?.id) existingUserId = String(byEmail.id);
-        }
+        // Fast indexed lookups in profiles / student_profiles
+        let existingUserId: string | null = null;
+        const { data: byEmail } = await adminClient
+          .from('profiles')
+          .select('id')
+          .ilike('email', email)
+          .maybeSingle();
+        if (byEmail?.id) existingUserId = String(byEmail.id);
 
         if (!existingUserId && isStudent && rollNo) {
           const { data: byRoll } = await adminClient
@@ -261,7 +281,7 @@ Deno.serve(async (req: Request) => {
 
         if (existingUserId && duplicateMode === 'skip') {
           skippedCount += 1;
-          continue;
+          return;
         }
 
         const deptId = resolveDeptId(row.branch_code);
@@ -269,11 +289,10 @@ Deno.serve(async (req: Request) => {
           ALLOWED_ROLES.has(r)
         );
         const isHosteler = isStudent && row.residence_type === 'hosteler';
-        const needsHostelMatch = isHosteler || safeRoles.includes('warden');
-        const hostelResolved = resolveHostelId(row.hostel_name, gender, needsHostelMatch && isStudent);
+        const hostelResolved = resolveHostelId(row.hostel_name, gender, isHosteler);
         if (hostelResolved.error) {
           failedRows.push({ row: rowNum, email, message: hostelResolved.error });
-          continue;
+          return;
         }
 
         let userId = existingUserId;
@@ -287,19 +306,34 @@ Deno.serve(async (req: Request) => {
             user_metadata: { full_name: fullName },
           });
           if (createErr || !created.user) {
-            failedRows.push({
-              row: rowNum,
-              email,
-              message: createErr?.message ?? 'Could not create auth account.',
-            });
-            continue;
+            if (createErr && isAlreadyRegisteredError(createErr.message)) {
+              if (duplicateMode === 'skip') {
+                skippedCount += 1;
+                return;
+              }
+              // Rare case: auth user exists without a profile row yet
+              const { data: fallbackList } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 200 });
+              const found = fallbackList?.users?.find((u) => u.email?.toLowerCase() === email);
+              if (!found) {
+                skippedCount += 1;
+                return;
+              }
+              userId = found.id;
+            } else {
+              failedRows.push({
+                row: rowNum,
+                email,
+                message: createErr?.message ?? 'Could not create auth account.',
+              });
+              return;
+            }
+          } else {
+            userId = created.user.id;
+            isNew = true;
           }
-          userId = created.user.id;
-          authEmailToId.set(email, userId);
-          isNew = true;
         }
 
-        // Upsert profile metadata ONLY — NEVER touch passwords, attendance, or device sessions
+        // Update metadata ONLY — NEVER overwrite existing password, attendance, or device sessions
         const profilePayload: Record<string, unknown> = {
           id: userId,
           full_name: fullName,
@@ -318,13 +352,13 @@ Deno.serve(async (req: Request) => {
         });
         if (profErr) {
           failedRows.push({ row: rowNum, email, message: profErr.message });
-          continue;
+          return;
         }
 
         if (isStudent && rollNo && deptId) {
           const semester = Math.min(8, Math.max(1, Number(row.semester ?? 1)));
           const section = String(row.section ?? 'A').trim().toUpperCase() || 'A';
-          const classId = await ensureClassId(deptId, semester, section);
+          const classId = classCache.get(`${deptId}:${semester}:${section}`) ?? null;
 
           const studentPayload: Record<string, unknown> = {
             user_id: userId,
@@ -338,7 +372,6 @@ Deno.serve(async (req: Request) => {
             hostel_id: isHosteler ? hostelResolved.hostelId : null,
             parent_phone: row.parent_phone || null,
           };
-          // Explicitly set 'TBD' on new rows so DB default 'Examination Hall A / C-3' never collides with unique seat index
           if (isNew) {
             studentPayload.exam_hall = 'TBD';
             studentPayload.exam_seat = 'TBD';
@@ -349,7 +382,7 @@ Deno.serve(async (req: Request) => {
             .upsert(studentPayload, { onConflict: 'user_id' });
           if (stuErr) {
             failedRows.push({ row: rowNum, email, message: stuErr.message });
-            continue;
+            return;
           }
         }
 
@@ -369,7 +402,7 @@ Deno.serve(async (req: Request) => {
           });
           if (roleErr) {
             failedRows.push({ row: rowNum, email, message: roleErr.message });
-            continue;
+            return;
           }
         }
 
@@ -382,10 +415,18 @@ Deno.serve(async (req: Request) => {
           message: err instanceof Error ? err.message : 'Unexpected import error.',
         });
       }
+    };
+
+    // Process in parallel chunks of 5 for fast sub-5-second imports
+    const CHUNK_SIZE = 5;
+    for (let i = 0; i < users.length; i += CHUNK_SIZE) {
+      const slice = users.slice(i, i + CHUNK_SIZE);
+      await Promise.all(slice.map((row, offset) => processRow(row, i + offset)));
     }
 
     return jsonResponse(
       {
+        ok: true,
         addedCount,
         updatedCount,
         skippedCount,
@@ -397,6 +438,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return jsonResponse(
       {
+        ok: false,
         error: err instanceof Error ? err.message : 'Unexpected server error during bulk import.',
       },
       500

@@ -29,6 +29,7 @@ interface SaveActionBarProps {
   isDirty?: boolean;
   disabled?: boolean;
   summary?: string;
+  stepText?: string | null;
   sticky?: boolean;
   savedLabel?: string;
   externalSavedAt?: string | null;
@@ -36,6 +37,8 @@ interface SaveActionBarProps {
   toastTitle?: string;
   guardKey?: string;
   className?: string;
+  /** Runs BEFORE entering Saving... / timeout (ideal for interactive re-auth prompts). */
+  onBeforeSave?: () => Promise<boolean> | boolean;
   onSave: () => Promise<SaveResult | void> | SaveResult | void;
 }
 
@@ -51,6 +54,7 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
   isDirty = false,
   disabled = false,
   summary,
+  stepText = null,
   sticky = false,
   savedLabel,
   externalSavedAt = null,
@@ -58,6 +62,7 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
   toastTitle,
   guardKey,
   className,
+  onBeforeSave,
   onSave,
 }) => {
   const { setDirtyKey } = useUnsavedChanges();
@@ -79,8 +84,23 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
 
   const runSave = async () => {
     if (saving || disabled) return;
-    setSaving(true);
     setError(null);
+
+    if (onBeforeSave) {
+      let authorized = false;
+      try {
+        authorized = await onBeforeSave();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Verification failed. Please retry.');
+        return;
+      }
+      if (!authorized) {
+        setError('Identity verification cancelled. No changes were saved.');
+        return;
+      }
+    }
+
+    setSaving(true);
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
       const savePromise = Promise.resolve(onSave());
@@ -186,6 +206,12 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
           )}
         </Button>
       </div>
+
+      {saving && stepText && (
+        <p role="status" className="font-mono text-[11px] font-semibold text-[#172A46] dark:text-slate-200">
+          {stepText}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-[11px] font-semibold text-[#DC2626] dark:text-red-300 leading-relaxed">

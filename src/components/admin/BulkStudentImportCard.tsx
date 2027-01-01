@@ -43,15 +43,18 @@ interface BulkStudentImportCardProps {
   departments: { id: string; code: string; name: string }[];
   hostels: HostelRecord[];
   isPreviewMode?: boolean;
+  onEnsureAuthorized?: (actionLabel: string) => Promise<boolean>;
   onImportValidRows: (
     rows: ParsedStudentCsvRow[],
     targetDeptId: string,
-    duplicateMode: DuplicateImportMode
+    duplicateMode: DuplicateImportMode,
+    onStep: (label: string) => void
   ) => (SaveResult & { outcome?: BulkImportOutcome }) | Promise<SaveResult & { outcome?: BulkImportOutcome }>;
   onImportStaffRows: (
     rows: ParsedFacultyStaffRow[],
     targetDeptId: string,
-    duplicateMode: DuplicateImportMode
+    duplicateMode: DuplicateImportMode,
+    onStep: (label: string) => void
   ) => (SaveResult & { outcome?: BulkImportOutcome }) | Promise<SaveResult & { outcome?: BulkImportOutcome }>;
 }
 
@@ -65,6 +68,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   departments,
   hostels,
   isPreviewMode = false,
+  onEnsureAuthorized,
   onImportValidRows,
   onImportStaffRows,
 }) => {
@@ -79,6 +83,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   const [studentResult, setStudentResult] = useState<CsvParseSummary<ParsedStudentCsvRow> | null>(null);
   const [staffResult, setStaffResult] = useState<CsvParseSummary<ParsedFacultyStaffRow> | null>(null);
   const [duplicateMode, setDuplicateMode] = useState<DuplicateImportMode>('skip');
+  const [liveStep, setLiveStep] = useState<string | null>(null);
   const [lastOutcome, setLastOutcome] = useState<(BulkImportOutcome & { savedAt: string; kind: 'students' | 'staff' }) | null>(null);
 
   const selectedDept = departments.find((d) => d.id === targetDeptId) ?? departments[0];
@@ -153,16 +158,39 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   };
 
   const handleImport = async (): Promise<SaveResult> => {
-    if (isStaff) {
-      if (!staffResult || staffResult.valid.length === 0) {
-        return { ok: false, error: 'No valid staff rows ready to save.' };
+    setLiveStep('Step 1/4: Checking admin session...');
+    try {
+      if (isStaff) {
+        if (!staffResult || staffResult.valid.length === 0) {
+          return { ok: false, error: 'No valid staff rows ready to save.' };
+        }
+        const res = await onImportStaffRows(staffResult.valid, targetDeptId, duplicateMode, setLiveStep);
+        if (res.ok) {
+          if (res.outcome) {
+            setLastOutcome({
+              ...res.outcome,
+              kind: 'staff',
+              savedAt: new Date().toLocaleTimeString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              }).toUpperCase(),
+            });
+          }
+          resetInputs();
+        }
+        return res;
       }
-      const res = await onImportStaffRows(staffResult.valid, targetDeptId, duplicateMode);
+      if (!studentResult || studentResult.valid.length === 0) {
+        return { ok: false, error: 'No valid student rows ready to save.' };
+      }
+      const res = await onImportValidRows(studentResult.valid, targetDeptId, duplicateMode, setLiveStep);
       if (res.ok) {
         if (res.outcome) {
           setLastOutcome({
             ...res.outcome,
-            kind: 'staff',
+            kind: 'students',
             savedAt: new Date().toLocaleTimeString('en-IN', {
               timeZone: 'Asia/Kolkata',
               hour: '2-digit',
@@ -174,27 +202,9 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         resetInputs();
       }
       return res;
+    } finally {
+      setLiveStep(null);
     }
-    if (!studentResult || studentResult.valid.length === 0) {
-      return { ok: false, error: 'No valid student rows ready to save.' };
-    }
-    const res = await onImportValidRows(studentResult.valid, targetDeptId, duplicateMode);
-    if (res.ok) {
-      if (res.outcome) {
-        setLastOutcome({
-          ...res.outcome,
-          kind: 'students',
-          savedAt: new Date().toLocaleTimeString('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: true,
-          }).toUpperCase(),
-        });
-      }
-      resetInputs();
-    }
-    return res;
   };
 
   const validCount = isStaff ? staffResult?.valid.length ?? 0 : studentResult?.valid.length ?? 0;
@@ -243,9 +253,14 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
       {/* Header + 1-Click Template Download */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#232A3B] pb-4">
         <div className="space-y-1">
-          <h2 className="text-sm sm:text-base font-extrabold text-[#090D16] dark:text-slate-100">
-            {isStaff ? 'Bulk Faculty & Staff Import' : 'Bulk Student Import'}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm sm:text-base font-extrabold text-[#090D16] dark:text-slate-100">
+              {isStaff ? 'Bulk Faculty & Staff Import' : 'Bulk Student Import'}
+            </h2>
+            <Badge tone="navy" className="font-mono text-[10px]">
+              Sync v2.5
+            </Badge>
+          </div>
           <p className="text-[11px] text-[#475569] dark:text-[#A1AEBF]">
             {isStaff
               ? 'Import teachers, HODs, wardens, security guards, and library staff with multi-role assignments.'
@@ -650,9 +665,15 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         isDirty={validCount > 0}
         disabled={validCount === 0 || parsing}
         isPreviewMode={isPreviewMode}
+        stepText={liveStep}
         summary={
           validCount > 0
             ? `${validCount} valid ${isStaff ? 'staff' : 'student'} ${validCount === 1 ? 'row' : 'rows'} staged • ${duplicateMode === 'skip' ? 'Skip duplicates' : 'Update existing'}`
+            : undefined
+        }
+        onBeforeSave={
+          onEnsureAuthorized && validCount > 0
+            ? () => onEnsureAuthorized(`Import ${validCount} ${isStaff ? 'staff' : 'student'} record(s)`)
             : undefined
         }
         onSave={handleImport}
