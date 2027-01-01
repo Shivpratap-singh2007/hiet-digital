@@ -52,7 +52,7 @@ export const Button: React.FC<ButtonProps> = ({
       data-btn-variant={variant}
       onClick={handleClick}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-bold transition-all active:scale-[0.96] active:brightness-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3B66] focus-visible:ring-offset-1',
+        'inline-flex items-center justify-center gap-2 font-bold transition-[transform,colors,opacity] duration-150 active:scale-[0.96] disabled:opacity-50 disabled:pointer-events-none cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D3B66] focus-visible:ring-offset-1',
         variants[variant],
         sizes[size],
         className
@@ -206,7 +206,7 @@ export const StatCard: React.FC<{
     <Card
       onClick={onClick}
       className={cn(
-        'p-3.5 sm:p-4 flex flex-col justify-between transition-all active:scale-[0.99] min-w-0',
+        'p-3.5 sm:p-4 flex flex-col justify-between transition-[transform,border-color,box-shadow] duration-150 active:scale-[0.99] min-w-0',
         onClick && 'cursor-pointer hover:border-[#172A46] hover:shadow-md'
       )}
     >
@@ -340,4 +340,20 @@ export const ErrorState: React.FC<{
       </div>
     </div>
   </Card>
+);
+
+/* -------------------------------------------------------------------------- */
+/* Chart Plain-English Takeaway Summary                                       */
+/* -------------------------------------------------------------------------- */
+export const ChartSummary: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
+  <p
+    role="note"
+    className={cn(
+      'rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] leading-relaxed text-[#475569]',
+      className
+    )}
+  >
+    <span className="font-extrabold text-[#090D16]">Summary: </span>
+    {text}
+  </p>
 );

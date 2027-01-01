@@ -1,11 +1,13 @@
 import React, { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/context/AuthContext';
+import { StepUpAuthProvider } from '@/context/StepUpAuthContext';
 import { RoleProvider } from '@/context/RoleContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { UnsavedChangesProvider } from '@/context/UnsavedChangesContext';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { AppRouter } from '@/routes/AppRouter';
+import { getStartupEnvReport } from '@/config/envCheck';
 import { syncFeatureFlagsFromSupabase } from '@/config/featureFlags';
 import { captureError, initGlobalErrorTracking } from '@/lib/errorTracker';
 
@@ -69,6 +71,8 @@ const queryClient = new QueryClient({
 });
 
 export const App: React.FC = () => {
+  const envReport = getStartupEnvReport();
+
   useEffect(() => {
     initGlobalErrorTracking();
     void syncFeatureFlagsFromSupabase();
@@ -78,14 +82,24 @@ export const App: React.FC = () => {
     <AppErrorBoundary>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
+          {envReport.status === 'error' && (
+            <div
+              role="alert"
+              className="bg-[#DC2626] text-white px-4 py-2 text-center text-[11px] font-bold"
+            >
+              Configuration warning: {envReport.issues.filter((i) => i.severity === 'error').map((i) => i.message).join(' ')}
+            </div>
+          )}
           <AuthProvider>
-            <RoleProvider>
-              <ToastProvider>
-                <UnsavedChangesProvider>
-                  <AppRouter />
-                </UnsavedChangesProvider>
-              </ToastProvider>
-            </RoleProvider>
+            <StepUpAuthProvider>
+              <RoleProvider>
+                <ToastProvider>
+                  <UnsavedChangesProvider>
+                    <AppRouter />
+                  </UnsavedChangesProvider>
+                </ToastProvider>
+              </RoleProvider>
+            </StepUpAuthProvider>
           </AuthProvider>
         </QueryClientProvider>
       </ThemeProvider>

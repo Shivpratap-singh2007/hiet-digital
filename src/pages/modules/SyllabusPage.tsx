@@ -11,6 +11,7 @@ import {
   Badge,
   Button,
   Card,
+  ChartSummary,
   Input,
   PageHeader,
   Select,
@@ -152,8 +153,18 @@ export const SyllabusPage: React.FC = () => {
               </div>
 
               <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
-                <div className="h-full bg-[#0A192F] transition-all" style={{ width: `${pct}%` }} />
+                <div
+                  className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-300 ease-out"
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
+                />
               </div>
+              <ChartSummary
+                text={
+                  units.length === 0
+                    ? `No syllabus units have been added for ${sub.code} yet.`
+                    : `${done} of ${units.length} units (${pct}%) are complete in ${sub.code}; ${units.length - done} remain.`
+                }
+              />
 
               {units.length === 0 ? (
                 <p className="text-xs text-[#475569]">No syllabus units added yet.</p>

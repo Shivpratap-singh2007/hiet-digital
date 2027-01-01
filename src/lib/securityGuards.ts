@@ -110,3 +110,101 @@ export const APPROVED_EGRESS_HOSTS = Object.freeze([
 /** Single unified auth error text prevents account enumeration across login failures. */
 export const GENERIC_AUTH_ERROR =
   'Invalid credentials. Please check your sign-in details and try again.';
+
+/* -------------------------------------------------------------------------- */
+/* Strict Login Redirect Allowlist — Blocks Open Redirects & Phishing Links   */
+/* -------------------------------------------------------------------------- */
+
+const DEFAULT_LOGIN_ORIGINS = [
+  'https://hiet-digital.vercel.app',
+  'https://hiet-digital-git-staging-shraya-ki-duniya.vercel.app',
+];
+
+function getAllowedLoginOrigins(extraOrigins?: readonly string[]): Set<string> {
+  const allowed = new Set<string>(DEFAULT_LOGIN_ORIGINS);
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    allowed.add(window.location.origin);
+  }
+  const envRaw =
+    typeof import.meta !== 'undefined'
+      ? ((import.meta.env?.VITE_ALLOWED_LOGIN_ORIGINS as string | undefined) ?? '')
+      : '';
+  envRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .forEach((entry) => {
+      try {
+        allowed.add(new URL(entry).origin);
+      } catch {
+        // Ignore malformed env origin
+      }
+    });
+  extraOrigins?.forEach((entry) => {
+    try {
+      allowed.add(new URL(entry).origin);
+    } catch {
+      // Ignore malformed entry
+    }
+  });
+  return allowed;
+}
+
+/**
+ * Returns true only for same-origin relative app paths or explicitly allowlisted origins.
+ * Blocks protocol-relative URLs (//evil.com), javascript:/data: links, and unknown domains.
+ */
+export function isAllowedRedirectUrl(
+  rawTarget: string,
+  extraOrigins?: readonly string[]
+): boolean {
+  const target = rawTarget.trim();
+  if (!target) return false;
+
+  // Reject control chars, backslashes, or protocol-relative phishing paths
+  if (target.startsWith('//') || target.includes('\\') || /[\u0000-\u001f]/.test(target)) {
+    return false;
+  }
+
+  if (target.startsWith('/')) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(target);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    if (parsed.protocol === 'http:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
+      return false;
+    }
+    return getAllowedLoginOrigins(extraOrigins).has(parsed.origin);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sanitizes a post-login redirect parameter into a safe in-app relative path.
+ */
+export function sanitizeRedirectPath(
+  rawTarget: string | null | undefined,
+  fallback: string = '/app/dashboard',
+  extraOrigins?: readonly string[]
+): string {
+  if (!rawTarget || !isAllowedRedirectUrl(rawTarget, extraOrigins)) {
+    return fallback;
+  }
+  const trimmed = rawTarget.trim();
+  if (trimmed.startsWith('/')) {
+    return trimmed.startsWith('/app') ? trimmed : fallback;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.pathname.startsWith('/app')
+      ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}

@@ -1,4 +1,5 @@
 import { calculateHaversineMeters } from '@/lib/haversine';
+import { indexedDbStore } from '@/lib/indexedDbStore';
 import { getIstDateString } from '@/lib/istDate';
 import { IdempotencyStore } from '@/lib/resilience';
 import { dispatchExternalNotificationAdapter } from '@/services/adapters/externalAdapters';
@@ -24,6 +25,8 @@ type StoreListener = () => void;
 const listeners = new Set<StoreListener>();
 
 let memoryStore: CampusStoreState | null = null;
+let idbHydrationStarted = false;
+let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
 let liveSessionActive = false;
 let liveActorUserId: string | null = null;
 const idempotencyStore = new IdempotencyStore();
@@ -42,15 +45,35 @@ function isValidStoreShape(value: unknown): value is CampusStoreState {
   );
 }
 
+function hydrateFromIndexedDbOnce(): void {
+  if (idbHydrationStarted || typeof window === 'undefined' || !indexedDbStore.isSupported()) return;
+  idbHydrationStarted = true;
+  void indexedDbStore.get<unknown>(STORE_KEY).then((stored) => {
+    if (isValidStoreShape(stored)) {
+      memoryStore = stored;
+      listeners.forEach((fn) => fn());
+    }
+  });
+}
+
 function loadStore(): CampusStoreState {
   if (memoryStore) return memoryStore;
+  hydrateFromIndexedDbOnce();
   if (typeof window !== 'undefined') {
     try {
-      const raw = window.localStorage.getItem(STORE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as unknown;
+      const legacy = window.localStorage.getItem(STORE_KEY);
+      if (legacy) {
+        const parsed = JSON.parse(legacy) as unknown;
         if (isValidStoreShape(parsed)) {
           memoryStore = parsed;
+          // Migrate large snapshot into IndexedDB asynchronously and free localStorage quota
+          void indexedDbStore.set(STORE_KEY, parsed).then(() => {
+            try {
+              window.localStorage.removeItem(STORE_KEY);
+            } catch {
+              // Ignore
+            }
+          });
           return memoryStore;
         }
       }
@@ -62,15 +85,19 @@ function loadStore(): CampusStoreState {
   return memoryStore;
 }
 
+function scheduleAsyncPersist(snapshot: CampusStoreState): void {
+  if (typeof window === 'undefined') return;
+  if (pendingPersistTimer) clearTimeout(pendingPersistTimer);
+  // Defer IndexedDB serialization off the interaction frame so UI stays silky smooth
+  pendingPersistTimer = setTimeout(() => {
+    pendingPersistTimer = null;
+    void indexedDbStore.set(STORE_KEY, snapshot);
+  }, 0);
+}
+
 function saveStore(next: CampusStoreState): void {
   memoryStore = next;
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(STORE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore quota errors
-    }
-  }
+  scheduleAsyncPersist(next);
   listeners.forEach((fn) => fn());
 }
 

@@ -108,8 +108,8 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({ role, isOpen, on
         <div className="p-5 space-y-3">
           <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
             <div
-              className="h-full bg-[#0A192F] rounded-full transition-all duration-200"
-              style={{ width: `${((stepIdx + 1) / steps.length) * 100}%` }}
+              className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-200 ease-out"
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, (stepIdx + 1) / steps.length))})` }}
             />
           </div>
           <h3 className="text-base font-extrabold text-[#090D16]">{current.title}</h3>

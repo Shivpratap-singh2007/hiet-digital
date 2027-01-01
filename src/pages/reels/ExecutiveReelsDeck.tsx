@@ -13,7 +13,7 @@ import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { useToast } from '@/components/ui/ToastProvider';
-import { Badge, Button, SkeletonBlock } from '@/components/ui/Primitives';
+import { Badge, Button, ChartSummary, SkeletonBlock } from '@/components/ui/Primitives';
 import type { ReelSlideDef } from '@/components/reels/types';
 
 export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean } => {
@@ -211,12 +211,26 @@ export const useExecutiveReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bo
                 </div>
                 <div className="h-2.5 rounded-full bg-slate-200 overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${d.avgPct >= 75 ? 'bg-[#0A192F]' : 'bg-[#DC2626]'}`}
-                    style={{ width: `${Math.min(100, d.avgPct)}%` }}
+                    className={`h-full w-full rounded-full origin-left transition-transform duration-300 ease-out ${d.avgPct >= 75 ? 'bg-[#0A192F]' : 'bg-[#DC2626]'}`}
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, d.avgPct / 100))})` }}
                   />
                 </div>
               </div>
             ))}
+            {(() => {
+              const sorted = [...deptBars].sort((a, b) => b.avgPct - a.avgPct);
+              const below = deptBars.filter((d) => d.avgPct < 75).length;
+              const avg = deptBars.length > 0 ? Math.round((deptBars.reduce((s, d) => s + d.avgPct, 0) / deptBars.length) * 10) / 10 : 0;
+              return (
+                <ChartSummary
+                  text={
+                    sorted.length > 0
+                      ? `Campus average is ${avg}%. ${sorted[0].code} leads at ${sorted[0].avgPct}%, and ${below} department(s) are below the 75% target.`
+                      : 'No department attendance figures recorded yet.'
+                  }
+                />
+              );
+            })()}
           </div>
           </div>
           <Button

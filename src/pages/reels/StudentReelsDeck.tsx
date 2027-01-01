@@ -19,7 +19,7 @@ import { getIstWeekdayAndMinutes, parseHhMmToMinutes } from '@/lib/istDate';
 import { getOrCreateDeviceId } from '@/lib/deviceId';
 import { DigitalIdCard3D } from '@/components/widgets/DigitalIdCard3D';
 import { QrGpsScanner } from '@/components/widgets/QrGpsScanner';
-import { Badge, Button, SkeletonBlock } from '@/components/ui/Primitives';
+import { Badge, Button, ChartSummary, SkeletonBlock } from '@/components/ui/Primitives';
 import type { ReelSlideDef } from '@/components/reels/types';
 
 export const useStudentReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean } => {
@@ -261,18 +261,30 @@ export const useStudentReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bool
               </span>
             </div>
 
-            <div className="h-3 rounded-full bg-slate-200 overflow-hidden flex">
+            <div className="h-3 rounded-full bg-slate-200 overflow-hidden relative">
               <div
-                className="h-full bg-[#0A192F]"
-                style={{ width: `${Math.min(100, regularPct)}%` }}
+                className="h-full w-full bg-[#0A192F] origin-left transition-transform duration-300 ease-out"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, regularPct / 100))})` }}
               />
               {overallEffectivePct > regularPct && (
                 <div
-                  className="h-full bg-[#059669]"
-                  style={{ width: `${Math.min(100 - regularPct, overallEffectivePct - regularPct)}%` }}
+                  className="absolute inset-y-0 left-0 w-full bg-[#059669] origin-left transition-transform duration-300 ease-out"
+                  style={{
+                    transform: `translateX(${Math.min(100, regularPct)}%) scaleX(${Math.max(
+                      0,
+                      Math.min(1, (overallEffectivePct - regularPct) / 100)
+                    )})`,
+                  }}
                 />
               )}
             </div>
+            <ChartSummary
+              text={
+                totalNeededFor75 > 0
+                  ? `You are at ${overallEffectivePct}% (${regularPct}% regular + ${totalBonus} bonus lecture(s)) and need ${totalNeededFor75} consecutive class(es) to reach 75%.`
+                  : `You are safely above 75% at ${overallEffectivePct}%, including ${totalBonus} approved bonus lecture(s).`
+              }
+            />
 
             <div className="grid grid-cols-3 gap-2 text-center pt-1">
               <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">

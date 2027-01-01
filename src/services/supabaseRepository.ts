@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { getIstDateString } from '@/lib/istDate';
+import { appLoadShedder } from '@/lib/loadShedder';
 import { toSupabaseRange } from '@/lib/pagination';
 import { CircuitBreaker, InFlightDeduplicator, traceRequest, withRetryBackoff } from '@/lib/resilience';
 import type { BonusCategory, LeaveCategory } from '@/types';
@@ -26,19 +27,21 @@ export const supabaseRepository = {
 
   async rotateQrTokenLive(sessionId: string): Promise<{ token: string; expiresAtMs: number }> {
     const client = requireClient();
-    return upstreamBreaker.execute(() =>
-      traceRequest(
-        'rpc.rotate_qr_token',
-        async () => {
-          const { data, error } = await client.rpc('rotate_qr_token', { p_session_id: sessionId });
-          if (error) throw error;
-          const payload = data as { token?: string; expires_at?: string };
-          return {
-            token: String(payload.token ?? ''),
-            expiresAtMs: payload.expires_at ? new Date(payload.expires_at).getTime() : Date.now() + 12_000,
-          };
-        },
-        DEFAULT_TIMEOUT_MS
+    return appLoadShedder.run('critical', () =>
+      upstreamBreaker.execute(() =>
+        traceRequest(
+          'rpc.rotate_qr_token',
+          async () => {
+            const { data, error } = await client.rpc('rotate_qr_token', { p_session_id: sessionId });
+            if (error) throw error;
+            const payload = data as { token?: string; expires_at?: string };
+            return {
+              token: String(payload.token ?? ''),
+              expiresAtMs: payload.expires_at ? new Date(payload.expires_at).getTime() : Date.now() + 12_000,
+            };
+          },
+          DEFAULT_TIMEOUT_MS
+        )
       )
     );
   },
@@ -52,26 +55,28 @@ export const supabaseRepository = {
   }): Promise<{ success: boolean; error?: string; distanceMeters?: number }> {
     const client = requireClient();
     try {
-      return await upstreamBreaker.execute(() =>
-        traceRequest(
-          'rpc.mark_qr_attendance',
-          async () => {
-            const { data, error } = await client.rpc('mark_qr_attendance', {
-              p_session_id: params.sessionId,
-              p_token: params.token,
-              p_lat: params.lat,
-              p_lng: params.lng,
-              p_device_id: params.deviceId,
-            });
-            if (error) return { success: false, error: error.message };
-            const result = data as { success?: boolean; error?: string; distance_meters?: number };
-            return {
-              success: Boolean(result.success),
-              error: result.error,
-              distanceMeters: result.distance_meters,
-            };
-          },
-          DEFAULT_TIMEOUT_MS
+      return await appLoadShedder.run('critical', () =>
+        upstreamBreaker.execute(() =>
+          traceRequest(
+            'rpc.mark_qr_attendance',
+            async () => {
+              const { data, error } = await client.rpc('mark_qr_attendance', {
+                p_session_id: params.sessionId,
+                p_token: params.token,
+                p_lat: params.lat,
+                p_lng: params.lng,
+                p_device_id: params.deviceId,
+              });
+              if (error) return { success: false, error: error.message };
+              const result = data as { success?: boolean; error?: string; distance_meters?: number };
+              return {
+                success: Boolean(result.success),
+                error: result.error,
+                distanceMeters: result.distance_meters,
+              };
+            },
+            DEFAULT_TIMEOUT_MS
+          )
         )
       );
     } catch (err) {
@@ -235,19 +240,21 @@ export const supabaseRepository = {
   async fetchNoticesPageLive(page: number = 1, pageSize: number = 10) {
     const client = requireClient();
     const { from, to } = toSupabaseRange(page, pageSize);
-    return upstreamBreaker.execute(() =>
-      traceRequest(
-        'table.notices.page',
-        async () => {
-          const { data, count, error } = await client
-            .from('notices')
-            .select('*', { count: 'exact' })
-            .order('created_at', { ascending: false })
-            .range(from, to);
-          if (error) throw error;
-          return { items: data ?? [], totalItems: count ?? 0, page, pageSize };
-        },
-        DEFAULT_TIMEOUT_MS
+    return appLoadShedder.run('normal', () =>
+      upstreamBreaker.execute(() =>
+        traceRequest(
+          'table.notices.page',
+          async () => {
+            const { data, count, error } = await client
+              .from('notices')
+              .select('*', { count: 'exact' })
+              .order('created_at', { ascending: false })
+              .range(from, to);
+            if (error) throw error;
+            return { items: data ?? [], totalItems: count ?? 0, page, pageSize };
+          },
+          DEFAULT_TIMEOUT_MS
+        )
       )
     );
   },
@@ -345,31 +352,33 @@ export const supabaseRepository = {
 
   async fetchReferenceTablesLive() {
     const client = requireClient();
-    return inflightDeduper.run('reference.bootstrap', () =>
-      upstreamBreaker.execute(() =>
-        withRetryBackoff(
-          () =>
-            traceRequest(
-              'reference.bootstrap',
-              async () => {
-                const [departments, hostels, zones, notices, books] = await Promise.all([
-                  client.from('departments').select('*').order('code'),
-                  client.from('hostels').select('*').order('code'),
-                  client.from('campus_zones').select('*').order('name'),
-                  client.from('notices').select('*').order('created_at', { ascending: false }).limit(50),
-                  client.from('library_books').select('*').order('title').range(0, 49),
-                ]);
-                return {
-                  departments: departments.data ?? [],
-                  hostels: hostels.data ?? [],
-                  zones: zones.data ?? [],
-                  notices: notices.data ?? [],
-                  books: books.data ?? [],
-                };
-              },
-              DEFAULT_TIMEOUT_MS
-            ),
-          { maxAttempts: 2, baseDelayMs: 200 }
+    return appLoadShedder.run('background', () =>
+      inflightDeduper.run('reference.bootstrap', () =>
+        upstreamBreaker.execute(() =>
+          withRetryBackoff(
+            () =>
+              traceRequest(
+                'reference.bootstrap',
+                async () => {
+                  const [departments, hostels, zones, notices, books] = await Promise.all([
+                    client.from('departments').select('*').order('code'),
+                    client.from('hostels').select('*').order('code'),
+                    client.from('campus_zones').select('*').order('name'),
+                    client.from('notices').select('*').order('created_at', { ascending: false }).limit(50),
+                    client.from('library_books').select('*').order('title').range(0, 49),
+                  ]);
+                  return {
+                    departments: departments.data ?? [],
+                    hostels: hostels.data ?? [],
+                    zones: zones.data ?? [],
+                    notices: notices.data ?? [],
+                    books: books.data ?? [],
+                  };
+                },
+                DEFAULT_TIMEOUT_MS
+              ),
+            { maxAttempts: 2, baseDelayMs: 200 }
+          )
         )
       )
     );

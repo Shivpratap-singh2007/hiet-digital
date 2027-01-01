@@ -18,6 +18,7 @@ import {
   Badge,
   Button,
   Card,
+  ChartSummary,
   Input,
   Modal,
   PageHeader,
@@ -151,14 +152,28 @@ export const MdCommandCenterPage: React.FC = () => {
                   </div>
                   <div className="h-2.5 rounded-full bg-slate-100 border border-[#E2E8F0] overflow-hidden">
                     <div
-                      className="h-full bg-[#0A192F] rounded-full transition-all duration-500"
-                      style={{ width: `${pct}%` }}
+                      className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-300 ease-out"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
                     />
                   </div>
                 </div>
               );
             })}
           </div>
+          {(() => {
+            const ranked = snapshot.campusZones
+              .map((z) => ({
+                name: z.name,
+                count: studentsOnCampusNow.filter((p) => p.zoneId === z.id).length,
+              }))
+              .sort((a, b) => b.count - a.count);
+            const top = ranked[0];
+            const summaryText =
+              studentsOnCampusNow.length === 0
+                ? 'No students are checked into campus zones yet today.'
+                : `${studentsOnCampusNow.length} student(s) are currently checked in across ${ranked.filter((r) => r.count > 0).length} zone(s); ${top.name} holds the largest group (${top.count}).`;
+            return <ChartSummary text={summaryText} />;
+          })()}
         </Card>
 
         <Card className="p-5 space-y-3">
@@ -186,7 +201,10 @@ export const MdCommandCenterPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="h-3 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-[#059669] rounded-full" style={{ width: `${safePct}%` }} />
+                    <div
+                      className="h-full w-full bg-[#059669] rounded-full origin-left transition-transform duration-300 ease-out"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, safePct / 100))})` }}
+                    />
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -197,12 +215,15 @@ export const MdCommandCenterPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="h-3 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-[#DC2626] rounded-full" style={{ width: `${riskPct}%` }} />
+                    <div
+                      className="h-full w-full bg-[#DC2626] rounded-full origin-left transition-transform duration-300 ease-out"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, riskPct / 100))})` }}
+                    />
                   </div>
                 </div>
-                <p className="text-[11px] text-[#475569]">
-                  Advisory metric aggregated across enrolled regular + approved bonus lectures.
-                </p>
+                <ChartSummary
+                  text={`${safePct}% of tracked students meet the 75% threshold in every subject; ${buckets.risk} student(s) need follow-up in at least one course.`}
+                />
               </div>
             );
           })()}

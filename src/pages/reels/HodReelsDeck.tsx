@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
-import { Badge, Button, SkeletonBlock } from '@/components/ui/Primitives';
+import { Badge, Button, ChartSummary, SkeletonBlock } from '@/components/ui/Primitives';
 import type { ReelSlideDef } from '@/components/reels/types';
 
 export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean } => {
@@ -171,8 +171,14 @@ export const useHodReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean 
               Faculty, Coverage &amp; {deptCode} Broadcasts
             </h2>
             <div className="h-3 rounded-full bg-slate-200 overflow-hidden">
-              <div className="h-full bg-[#0A192F] rounded-full" style={{ width: `${syllabusPct}%` }} />
+              <div
+                className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-300 ease-out"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, syllabusPct / 100))})` }}
+              />
             </div>
+            <ChartSummary
+              text={`${completedUnits} of ${snapshot.syllabusUnits.length} units (${syllabusPct}%) are complete in ${deptCode}. ${Math.max(0, snapshot.syllabusUnits.length - completedUnits)} unit(s) remain in progress.`}
+            />
           </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5">

@@ -140,6 +140,10 @@ export const SecurityGatePage: React.FC = () => {
           <div id="hiet-gate-scanner-region" className={cameraActive ? 'rounded-xl overflow-hidden border border-[#0A192F]' : 'hidden'} />
           <form onSubmit={handleVerifyToken} className="space-y-3">
             <Input
+              name="qr-token"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value.toUpperCase())}
               placeholder="Enter QR token (e.g. GP-SIMRAN-2026 or HO-PRIYA-304)"
@@ -168,12 +172,17 @@ export const SecurityGatePage: React.FC = () => {
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
+                name="visitor-name"
+                autoComplete="name"
                 value={visitorName}
                 onChange={(e) => setVisitorName(e.target.value)}
                 placeholder="Visitor / Parent Name"
                 required
               />
               <Input
+                name="vehicle-number"
+                autoComplete="off"
+                autoCapitalize="characters"
                 value={vehicleNo}
                 onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
                 placeholder="Vehicle No (HP-38-XXXX)"

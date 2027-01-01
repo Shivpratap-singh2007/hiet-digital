@@ -168,7 +168,7 @@ export const FeesPage: React.FC = () => {
           <form onSubmit={handleRecordPayment} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
             <div>
               <label className="block text-[11px] font-bold text-[#475569] mb-1">Amount Received (INR)</label>
-              <Input type="number" min={100} value={payAmount} onChange={(e) => setPayAmount(Number(e.target.value))} />
+              <Input name="payment-amount" type="number" inputMode="numeric" autoComplete="transaction-amount" min={100} value={payAmount} onChange={(e) => setPayAmount(Number(e.target.value))} />
             </div>
             <div>
               <label className="block text-[11px] font-bold text-[#475569] mb-1">Mode</label>

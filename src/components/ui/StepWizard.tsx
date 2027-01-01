@@ -47,8 +47,8 @@ export const StepWizard: React.FC<StepWizardProps> = ({
 
         <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
           <div
-            className="h-full bg-[#0A192F] rounded-full transition-all duration-200"
-            style={{ width: `${pct}%` }}
+            className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-200 ease-out"
+            style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
           />
         </div>
 

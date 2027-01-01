@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   QrCode,
@@ -19,12 +19,18 @@ import { isSupabaseConfigured } from '@/config/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
+import { sanitizeRedirectPath } from '@/lib/securityGuards';
 import { useToast } from '@/components/ui/ToastProvider';
 import type { UserAccount } from '@/types';
 import { Badge, Button, Card, FormFieldError, Input } from '@/components/ui/Primitives';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const safeNextPath = sanitizeRedirectPath(
+    searchParams.get('next') ?? searchParams.get('redirect'),
+    '/app/dashboard'
+  );
   const { login, verifyMfaChallenge, loginAsDemo, demoAccounts, isDemoAllowed } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const { canInstall, installApp } = usePwaInstall();
@@ -82,7 +88,7 @@ export const LoginPage: React.FC = () => {
         return;
       }
       pushToast('Signed In (2FA Verified)', 'Welcome to HIET Digital Campus.', 'success');
-      navigate('/app/dashboard', { replace: true });
+      navigate(safeNextPath, { replace: true });
       return;
     }
 
@@ -120,13 +126,13 @@ export const LoginPage: React.FC = () => {
       return;
     }
     pushToast('Signed In', 'Welcome to HIET Digital Campus.', 'success');
-    navigate('/app/dashboard', { replace: true });
+    navigate(safeNextPath, { replace: true });
   };
 
   const handleQuickDemo = (userId: string, name: string) => {
     loginAsDemo(userId);
     pushToast('Demo Preview Active', `Signed in as ${name}`, 'success');
-    navigate('/app/dashboard', { replace: true });
+    navigate(safeNextPath, { replace: true });
   };
 
   return (
@@ -251,6 +257,7 @@ export const LoginPage: React.FC = () => {
                     6-Digit Authenticator Code
                   </label>
                   <Input
+                    name="one-time-code"
                     value={mfaCode}
                     onChange={(e) => {
                       setMfaCode(e.target.value);
@@ -258,6 +265,7 @@ export const LoginPage: React.FC = () => {
                     }}
                     placeholder="123456"
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     autoFocus
                     className="font-mono tracking-widest text-center text-lg"
@@ -281,6 +289,9 @@ export const LoginPage: React.FC = () => {
                       {isDemoAllowed ? 'Email / Roll No / Employee Code' : 'Institutional Email Address'}
                     </label>
                     <Input
+                      name="username"
+                      type={isDemoAllowed ? 'text' : 'email'}
+                      inputMode="email"
                       value={identifier}
                       onChange={(e) => {
                         setIdentifier(e.target.value);
@@ -314,6 +325,7 @@ export const LoginPage: React.FC = () => {
                     </div>
                     <div className="relative">
                       <Input
+                        name="password"
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => {

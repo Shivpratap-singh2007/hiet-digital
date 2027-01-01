@@ -23,6 +23,7 @@ import { campusService } from '@/services/campusService';
 import type { ParsedFacultyStaffRow, ParsedStudentCsvRow } from '@/lib/csvParser';
 import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
+import { useStepUpAuth } from '@/context/StepUpAuthContext';
 import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
@@ -42,6 +43,7 @@ export type AdminSetupTab = 'masters' | 'roles' | 'devices' | 'csv' | 'security'
 
 export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initialTab = 'masters' }) => {
   const { user } = useAuth();
+  const { ensureStepUp } = useStepUpAuth();
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
 
@@ -110,9 +112,11 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     setStagedRoles((prev) => ({ ...prev, [userId]: nextRoles }));
   };
 
-  const handleSaveRoles = (): SaveResult => {
+  const handleSaveRoles = async (): Promise<SaveResult> => {
     const entries = Object.entries(stagedRoles);
     if (entries.length === 0) return { ok: true, message: 'No role changes to save' };
+    const ok = await ensureStepUp(`Save role changes for ${entries.length} staff member(s)`);
+    if (!ok) return { ok: false, error: 'Identity verification cancelled. Role changes were not saved.' };
     campusService.mutate((draft) => {
       entries.forEach(([userId, rolesList]) => {
         const target = draft.accounts.find((a) => a.id === userId);
@@ -134,8 +138,10 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     return { ok: true, message: `Saved Roles (${entries.length} Staff)` };
   };
 
-  const handleSaveDeviceResets = (): SaveResult => {
+  const handleSaveDeviceResets = async (): Promise<SaveResult> => {
     if (stagedDeviceResets.length === 0) return { ok: false, error: 'Select at least one device to reset.' };
+    const ok = await ensureStepUp(`Reset bound phone locks for ${stagedDeviceResets.length} account(s)`);
+    if (!ok) return { ok: false, error: 'Identity verification cancelled. Device locks remain unchanged.' };
     stagedDeviceResets.forEach((uid) => campusService.resetBoundDeviceId(uid));
     const count = stagedDeviceResets.length;
     setStagedDeviceResets([]);
@@ -143,7 +149,9 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     return { ok: true, message: `Reset ${count} ${count === 1 ? 'Device' : 'Devices'}` };
   };
 
-  const handleImportValidStudents = (rows: ParsedStudentCsvRow[], targetDeptId: string): SaveResult => {
+  const handleImportValidStudents = async (rows: ParsedStudentCsvRow[], targetDeptId: string): Promise<SaveResult> => {
+    const ok = await ensureStepUp(`Import ${rows.length} student record(s)`);
+    if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     campusService.mutate((draft) => {
       rows.forEach((row) => {
@@ -199,6 +207,8 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
   };
 
   const handleImportValidStaff = async (rows: ParsedFacultyStaffRow[], targetDeptId: string): Promise<SaveResult> => {
+    const ok = await ensureStepUp(`Import ${rows.length} faculty/staff record(s)`);
+    if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     let liveSynced = 0;
 

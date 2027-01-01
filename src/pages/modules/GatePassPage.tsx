@@ -86,6 +86,8 @@ export const GatePassPage: React.FC = () => {
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Input
+                name="destination"
+                autoComplete="street-address"
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
                 placeholder="Destination (e.g. Shahpur Bank)"
@@ -98,6 +100,8 @@ export const GatePassPage: React.FC = () => {
                 required
               />
               <Input
+                name="expected-return"
+                autoComplete="off"
                 value={expectedReturn}
                 onChange={(e) => setExpectedReturn(e.target.value)}
                 placeholder="Expected Return Time"

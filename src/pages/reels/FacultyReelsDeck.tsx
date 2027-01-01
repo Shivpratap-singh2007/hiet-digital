@@ -23,7 +23,7 @@ import { useCampusSnapshot } from '@/hooks/useCampusData';
 import { campusService } from '@/services/campusService';
 import { RotatingQrDisplay } from '@/components/widgets/RotatingQrDisplay';
 import { useToast } from '@/components/ui/ToastProvider';
-import { Badge, Button, SkeletonBlock } from '@/components/ui/Primitives';
+import { Badge, Button, ChartSummary, SkeletonBlock } from '@/components/ui/Primitives';
 import type { AttendanceSession } from '@/types';
 import type { ReelSlideDef } from '@/components/reels/types';
 
@@ -567,8 +567,14 @@ export const useFacultyReelsDeck = (): { slides: ReelSlideDef[]; isLoading: bool
               {completedUnits} / {snapshot.syllabusUnits.length} Syllabus Units Covered
             </h2>
             <div className="h-3 rounded-full bg-slate-200 overflow-hidden">
-              <div className="h-full bg-[#0A192F] rounded-full" style={{ width: `${syllabusPct}%` }} />
+              <div
+                className="h-full w-full bg-[#0A192F] rounded-full origin-left transition-transform duration-300 ease-out"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, syllabusPct / 100))})` }}
+              />
             </div>
+            <ChartSummary
+              text={`${syllabusPct}% of syllabus units are finished (${snapshot.syllabusUnits.length - completedUnits} remaining).`}
+            />
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <Button
