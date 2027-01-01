@@ -262,7 +262,7 @@ export const Modal: React.FC<{
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] bg-[#090D16]/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 animate-fade-in"
+      className="fixed inset-0 z-[95] bg-[#090D16]/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 animate-fade-in"
       onClick={onClose}
     >
       <div

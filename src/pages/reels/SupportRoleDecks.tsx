@@ -20,6 +20,8 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import { useCampusSnapshot, useStudentAttendanceSummary } from '@/hooks/useCampusData';
 import { Badge, Button, SkeletonBlock } from '@/components/ui/Primitives';
@@ -29,7 +31,33 @@ import type { ReelSlideDef } from '@/components/reels/types';
 /* Admin Deck (4 Slides — Balanced Full-Height Layout, Zero Jargon)           */
 /* -------------------------------------------------------------------------- */
 export const useAdminReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolean } => {
+  const { user } = useAuth();
   const { data: snapshot, isLoading } = useCampusSnapshot();
+  const isLive = Boolean(isSupabaseConfigured && supabase && user && !user.isDemo);
+
+  const { data: liveCounts } = useQuery({
+    queryKey: ['live-admin-counts'],
+    enabled: isLive,
+    staleTime: 30_000,
+    queryFn: async () => {
+      if (!supabase) return null;
+      const [stuRes, profRes, deptRes, hstRes] = await Promise.all([
+        supabase.from('student_profiles').select('user_id', { count: 'exact', head: true }),
+        supabase.from('profiles').select('id', { count: 'exact', head: true }),
+        supabase.from('departments').select('id', { count: 'exact', head: true }),
+        supabase.from('hostels').select('id', { count: 'exact', head: true }),
+      ]);
+      const studentCount = stuRes.count ?? 0;
+      const totalProfiles = profRes.count ?? 0;
+      return {
+        students: studentCount,
+        staff: Math.max(0, totalProfiles - studentCount),
+        departments: deptRes.count ?? 0,
+        hostels: hstRes.count ?? 0,
+      };
+    },
+  });
+
   if (isLoading || !snapshot) {
     return {
       isLoading: true,
@@ -48,6 +76,10 @@ export const useAdminReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolea
 
   const students = snapshot.accounts.filter((a) => a.studentProfile);
   const staff = snapshot.accounts.filter((a) => !a.studentProfile);
+  const displayStudentsCount = isLive && liveCounts ? liveCounts.students : students.length;
+  const displayStaffCount = isLive && liveCounts ? liveCounts.staff : staff.length;
+  const displayDeptsCount = isLive && liveCounts ? liveCounts.departments : snapshot.departments.length;
+  const displayHostelsCount = isLive && liveCounts ? liveCounts.hostels : snapshot.hostels.length;
   const boundDevices = students.filter((s) => Boolean(s.boundDeviceId)).length;
   const multiRoleStaff = staff.filter((s) => s.roles.length > 1).length;
   const openComplaints = snapshot.complaints.filter((c) => c.status !== 'resolved').length;
@@ -88,25 +120,25 @@ export const useAdminReelsDeck = (): { slides: ReelSlideDef[]; isLoading: boolea
                   <div className="grid grid-cols-2 gap-3">
                     <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4">
                       <p className="font-mono text-3xl font-extrabold text-[#090D16] tabular-nums">
-                        {students.length}
+                        {displayStudentsCount}
                       </p>
                       <p className="text-[11px] font-semibold text-[#475569] mt-0.5">Students</p>
                     </div>
                     <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4">
                       <p className="font-mono text-3xl font-extrabold text-[#090D16] tabular-nums">
-                        {staff.length}
+                        {displayStaffCount}
                       </p>
                       <p className="text-[11px] font-semibold text-[#475569] mt-0.5">Staff Accounts</p>
                     </div>
                     <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4">
                       <p className="font-mono text-3xl font-extrabold text-[#090D16] tabular-nums">
-                        {snapshot.departments.length}
+                        {displayDeptsCount}
                       </p>
                       <p className="text-[11px] font-semibold text-[#475569] mt-0.5">Departments</p>
                     </div>
                     <div className="rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4">
                       <p className="font-mono text-3xl font-extrabold text-[#090D16] tabular-nums">
-                        {snapshot.hostels.length}
+                        {displayHostelsCount}
                       </p>
                       <p className="text-[11px] font-semibold text-[#475569] mt-0.5">Hostels</p>
                     </div>

@@ -29,12 +29,30 @@ import { SaveActionBar, type SaveResult } from '@/components/ui/SaveActionBar';
 import { Badge, Button, Card, Select, Textarea } from '@/components/ui/Primitives';
 import { cn } from '@/lib/cn';
 
+export type DuplicateImportMode = 'skip' | 'update';
+
+export interface BulkImportOutcome {
+  addedCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  failedRows: { row?: number; email?: string; message: string }[];
+  defaultPassword?: string;
+}
+
 interface BulkStudentImportCardProps {
   departments: { id: string; code: string; name: string }[];
   hostels: HostelRecord[];
   isPreviewMode?: boolean;
-  onImportValidRows: (rows: ParsedStudentCsvRow[], targetDeptId: string) => SaveResult | Promise<SaveResult>;
-  onImportStaffRows: (rows: ParsedFacultyStaffRow[], targetDeptId: string) => SaveResult | Promise<SaveResult>;
+  onImportValidRows: (
+    rows: ParsedStudentCsvRow[],
+    targetDeptId: string,
+    duplicateMode: DuplicateImportMode
+  ) => (SaveResult & { outcome?: BulkImportOutcome }) | Promise<SaveResult & { outcome?: BulkImportOutcome }>;
+  onImportStaffRows: (
+    rows: ParsedFacultyStaffRow[],
+    targetDeptId: string,
+    duplicateMode: DuplicateImportMode
+  ) => (SaveResult & { outcome?: BulkImportOutcome }) | Promise<SaveResult & { outcome?: BulkImportOutcome }>;
 }
 
 function formatFileSize(bytes: number): string {
@@ -60,6 +78,8 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
   const [pasteText, setPasteText] = useState('');
   const [studentResult, setStudentResult] = useState<CsvParseSummary<ParsedStudentCsvRow> | null>(null);
   const [staffResult, setStaffResult] = useState<CsvParseSummary<ParsedFacultyStaffRow> | null>(null);
+  const [duplicateMode, setDuplicateMode] = useState<DuplicateImportMode>('skip');
+  const [lastOutcome, setLastOutcome] = useState<(BulkImportOutcome & { savedAt: string; kind: 'students' | 'staff' }) | null>(null);
 
   const selectedDept = departments.find((d) => d.id === targetDeptId) ?? departments[0];
   const deptCode = selectedDept?.code ?? 'CSE';
@@ -137,15 +157,43 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
       if (!staffResult || staffResult.valid.length === 0) {
         return { ok: false, error: 'No valid staff rows ready to save.' };
       }
-      const res = await onImportStaffRows(staffResult.valid, targetDeptId);
-      if (res.ok) resetInputs();
+      const res = await onImportStaffRows(staffResult.valid, targetDeptId, duplicateMode);
+      if (res.ok) {
+        if (res.outcome) {
+          setLastOutcome({
+            ...res.outcome,
+            kind: 'staff',
+            savedAt: new Date().toLocaleTimeString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+            }).toUpperCase(),
+          });
+        }
+        resetInputs();
+      }
       return res;
     }
     if (!studentResult || studentResult.valid.length === 0) {
       return { ok: false, error: 'No valid student rows ready to save.' };
     }
-    const res = await onImportValidRows(studentResult.valid, targetDeptId);
-    if (res.ok) resetInputs();
+    const res = await onImportValidRows(studentResult.valid, targetDeptId, duplicateMode);
+    if (res.ok) {
+      if (res.outcome) {
+        setLastOutcome({
+          ...res.outcome,
+          kind: 'students',
+          savedAt: new Date().toLocaleTimeString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+          }).toUpperCase(),
+        });
+      }
+      resetInputs();
+    }
     return res;
   };
 
@@ -512,7 +560,7 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
           )}
 
           {errorCount > 0 && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-[#DC2626] space-y-1">
+            <div className="rounded-xl border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 p-3 text-xs text-[#DC2626] dark:text-red-300 space-y-1">
               {errors.slice(0, 8).map((err) => (
                 <p key={`${err.row}-${err.message}`}>
                   <strong>Row {err.row}:</strong> {err.message}
@@ -526,20 +574,85 @@ export const BulkStudentImportCard: React.FC<BulkStudentImportCardProps> = ({
         </div>
       )}
 
+      {/* Last Completed Import Breakdown Banner */}
+      {lastOutcome && (
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-500/10 p-3.5 space-y-1.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-extrabold text-[#059669] dark:text-emerald-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {lastOutcome.addedCount} Added • {lastOutcome.updatedCount} Updated •{' '}
+              {lastOutcome.skippedCount} {lastOutcome.skippedCount === 1 ? 'Already Exists (Skipped)' : 'Already Exist (Skipped)'} ✓
+            </span>
+            <span className="font-mono text-[10px] text-[#475569] dark:text-[#A1AEBF]">
+              {lastOutcome.savedAt} IST
+            </span>
+          </div>
+          {lastOutcome.defaultPassword && lastOutcome.addedCount > 0 && (
+            <p className="text-[11px] text-[#090D16] dark:text-slate-200">
+              Temporary login password for newly created accounts:{' '}
+              <code className="font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-[#1A202E] border border-[#E2E8F0] dark:border-[#2A3347]">
+                {lastOutcome.defaultPassword}
+              </code>
+              . Ask users to change it under <strong>Account &amp; Security</strong>.
+            </p>
+          )}
+          {lastOutcome.failedRows.length > 0 && (
+            <div className="text-[11px] text-[#DC2626] dark:text-red-300 space-y-0.5 pt-1">
+              {lastOutcome.failedRows.slice(0, 5).map((f, idx) => (
+                <p key={`${f.email ?? idx}-${f.message}`}>
+                  {f.email ? `${f.email}: ` : ''}{f.message}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Duplicate Handling Mode Toggle */}
+      <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F8FAFC] dark:bg-[#1A202E] border border-[#E2E8F0] dark:border-[#2A3347] gap-1">
+        <button
+          type="button"
+          onClick={() => setDuplicateMode('skip')}
+          className={cn(
+            'py-2 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer',
+            duplicateMode === 'skip'
+              ? 'bg-[#0A192F] text-white dark:bg-white dark:text-[#090B10]'
+              : 'text-[#475569] dark:text-[#A1AEBF] hover:text-[#090D16] dark:hover:text-white'
+          )}
+        >
+          Skip Existing (Safe)
+        </button>
+        <button
+          type="button"
+          onClick={() => setDuplicateMode('update')}
+          className={cn(
+            'py-2 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer',
+            duplicateMode === 'update'
+              ? 'bg-[#0A192F] text-white dark:bg-white dark:text-[#090B10]'
+              : 'text-[#475569] dark:text-[#A1AEBF] hover:text-[#090D16] dark:hover:text-white'
+          )}
+        >
+          Update Existing Records
+        </button>
+      </div>
+
       {/* Explicit Save & Import Confirmation Bar */}
       <SaveActionBar
         guardKey="bulk-import"
         label={
           validCount === 0
             ? 'Save & Import Records'
-            : `Save & Import ${validCount} ${validCount === 1 ? 'Record' : 'Records'}`
+            : `Save & Import ${validCount} ${isStaff ? 'Staff' : validCount === 1 ? 'Student' : 'Students'}`
         }
         isDirty={validCount > 0}
         disabled={validCount === 0 || parsing}
         isPreviewMode={isPreviewMode}
         summary={
           validCount > 0
-            ? `${validCount} valid ${isStaff ? 'staff' : 'student'} ${validCount === 1 ? 'row' : 'rows'} staged`
+            ? `${validCount} valid ${isStaff ? 'staff' : 'student'} ${validCount === 1 ? 'row' : 'rows'} staged • ${duplicateMode === 'skip' ? 'Skip duplicates' : 'Update existing'}`
             : undefined
         }
         onSave={handleImport}

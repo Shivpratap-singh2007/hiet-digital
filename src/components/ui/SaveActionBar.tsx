@@ -81,11 +81,18 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
     if (saving || disabled) return;
     setSaving(true);
     setError(null);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const res = await onSave();
+      const savePromise = Promise.resolve(onSave());
+      const timeoutPromise = new Promise<SaveResult>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error('Request timed out — server did not respond. Please retry.'));
+        }, 20_000);
+      });
+      const res = await Promise.race([savePromise, timeoutPromise]);
+      if (timeoutId) clearTimeout(timeoutId);
       if (res && res.ok === false) {
         setError(res.error ?? 'Save failed. Please verify permissions or connection and retry.');
-        setSaving(false);
         return;
       }
       const ts = formatIstSavedTime();
@@ -101,6 +108,7 @@ export const SaveActionBar: React.FC<SaveActionBarProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save right now. Please try again.');
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
       setSaving(false);
     }
   };

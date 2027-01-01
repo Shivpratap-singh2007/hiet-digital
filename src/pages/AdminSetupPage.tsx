@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
   CheckSquare,
@@ -25,7 +26,11 @@ import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import { useStepUpAuth } from '@/context/StepUpAuthContext';
 import { revokeAllSessionsForUserByAdmin } from '@/services/sessionTracker';
-import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard';
+import {
+  BulkStudentImportCard,
+  type BulkImportOutcome,
+  type DuplicateImportMode,
+} from '@/components/admin/BulkStudentImportCard';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
 import { AuditLogViewerCard } from '@/components/auth/AuditLogViewerCard';
@@ -45,6 +50,7 @@ export type AdminSetupTab = 'masters' | 'roles' | 'devices' | 'csv' | 'security'
 export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initialTab = 'masters' }) => {
   const { user } = useAuth();
   const { ensureStepUp } = useStepUpAuth();
+  const queryClient = useQueryClient();
   const { data: snapshot, isLoading } = useCampusSnapshot();
   const { pushToast } = useToast();
 
@@ -155,42 +161,91 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     return { ok: true, message: `Reset ${count} ${count === 1 ? 'Device' : 'Devices'}` };
   };
 
-  const handleImportValidStudents = async (rows: ParsedStudentCsvRow[], targetDeptId: string): Promise<SaveResult> => {
+  const extractFunctionError = async (err: unknown): Promise<string> => {
+    if (err && typeof err === 'object') {
+      const ctx = (err as { context?: { json?: () => Promise<{ error?: string }> } }).context;
+      if (ctx && typeof ctx.json === 'function') {
+        try {
+          const parsed = await ctx.json();
+          if (parsed?.error) return parsed.error;
+        } catch {
+          // Fall through
+        }
+      }
+      if ('message' in err && typeof (err as { message?: unknown }).message === 'string') {
+        return (err as { message: string }).message;
+      }
+    }
+    return 'Bulk import request failed. Please verify your connection and retry.';
+  };
+
+  const handleImportValidStudents = async (
+    rows: ParsedStudentCsvRow[],
+    targetDeptId: string,
+    duplicateMode: DuplicateImportMode
+  ): Promise<SaveResult & { outcome?: BulkImportOutcome }> => {
     const ok = await ensureStepUp(`Import ${rows.length} student record(s)`);
     if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
-    let liveProvisioned = 0;
+    const defaultBranchCode = targetDept?.code ?? 'CSE';
+    const isLive = Boolean(isSupabaseConfigured && supabase && user && !user.isDemo);
 
-    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
+    let outcome: BulkImportOutcome = {
+      addedCount: 0,
+      updatedCount: 0,
+      skippedCount: 0,
+      failedRows: [],
+      defaultPassword: isLive ? 'Hiet@2026' : undefined,
+    };
+
+    if (isLive && supabase) {
       const payloadUsers = rows.map((row) => ({
-        email: row.email,
+        entity_type: 'students' as const,
+        roll_no: row.roll_no,
         full_name: row.full_name,
-        employee_code: row.roll_no,
-        phone: row.parent_phone || null,
+        email: row.email,
+        branch_code: row.branch_code || defaultBranchCode,
+        semester: row.semester,
+        section: row.section,
+        residence_type: row.residence_type,
+        gender: row.gender,
+        parent_phone: row.parent_phone || null,
         roles: ['student'],
-        department_id: targetDept?.id ?? null,
-        hostel_id: null,
       }));
       const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
-        body: { users: payloadUsers },
+        body: { duplicateMode, defaultBranchCode, users: payloadUsers },
       });
-      if (fnErr) return { ok: false, error: fnErr.message };
-      const results = (fnData as { results?: Array<{ status: string }> } | null)?.results ?? [];
-      liveProvisioned = results.filter((r) => r.status === 'created' || r.status === 'existing_updated').length;
+      if (fnErr) {
+        return { ok: false, error: await extractFunctionError(fnErr) };
+      }
+      const parsed = (fnData as Partial<BulkImportOutcome> & { error?: string } | null);
+      if (parsed?.error) {
+        return { ok: false, error: parsed.error };
+      }
+      outcome = {
+        addedCount: Number(parsed?.addedCount ?? 0),
+        updatedCount: Number(parsed?.updatedCount ?? 0),
+        skippedCount: Number(parsed?.skippedCount ?? 0),
+        failedRows: Array.isArray(parsed?.failedRows) ? parsed.failedRows : [],
+        defaultPassword: parsed?.defaultPassword ?? 'Hiet@2026',
+      };
+      void queryClient.invalidateQueries({ queryKey: ['live-admin-counts'] });
     }
 
     campusService.mutate((draft) => {
       rows.forEach((row) => {
-        const exists = draft.accounts.some(
-          (a) => a.studentProfile?.rollNo.toLowerCase() === row.roll_no.toLowerCase()
+        const existing = draft.accounts.find(
+          (a) =>
+            a.studentProfile?.rollNo.toLowerCase() === row.roll_no.toLowerCase() ||
+            a.email.toLowerCase() === row.email.toLowerCase()
         );
-        if (!exists) {
-          const uid = `usr-csv-${row.roll_no.toLowerCase()}`;
-          const hst =
-            row.residence_type === 'hosteler'
-              ? draft.hostels.find((h) => h.hostelType === (row.gender === 'female' ? 'girls' : 'boys'))
-              : null;
+        const hst =
+          row.residence_type === 'hosteler'
+            ? draft.hostels.find((h) => h.hostelType === (row.gender === 'female' ? 'girls' : 'boys'))
+            : null;
 
+        if (!existing) {
+          const uid = `usr-csv-${row.roll_no.toLowerCase()}`;
           draft.accounts.push({
             id: uid,
             email: row.email,
@@ -203,7 +258,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
               userId: uid,
               rollNo: row.roll_no,
               departmentId: targetDept?.id ?? 'dept-cse',
-              branchCode: row.branch_code || targetDept?.code || 'CSE',
+              branchCode: row.branch_code || defaultBranchCode,
               classId: 'cls-cse-1a',
               semester: row.semester,
               section: row.section,
@@ -218,51 +273,90 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
               cgpa: 7.5,
               sgpa: 7.5,
               backlogs: 0,
-              examHall: 'Block A • Examination Hall 1',
-              examSeat: 'Desk D-4',
+              examHall: 'TBD',
+              examSeat: 'TBD',
             },
           });
+          if (!isLive) outcome.addedCount += 1;
+        } else if (duplicateMode === 'update' && existing.studentProfile) {
+          existing.fullName = row.full_name;
+          existing.phone = row.parent_phone || existing.phone;
+          existing.studentProfile.branchCode = row.branch_code || defaultBranchCode;
+          existing.studentProfile.semester = row.semester;
+          existing.studentProfile.section = row.section;
+          existing.studentProfile.residenceType = row.residence_type;
+          existing.studentProfile.gender = row.gender;
+          existing.studentProfile.hostelId = hst?.id ?? null;
+          existing.studentProfile.hostelName = hst?.name ?? null;
+          existing.studentProfile.parentPhone = row.parent_phone || existing.studentProfile.parentPhone;
+          if (!isLive) outcome.updatedCount += 1;
+        } else if (!isLive) {
+          outcome.skippedCount += 1;
         }
       });
     });
 
+    if (isLive && outcome.addedCount === 0 && outcome.updatedCount === 0 && outcome.skippedCount === 0 && outcome.failedRows.length > 0) {
+      return { ok: false, error: outcome.failedRows[0].message };
+    }
+
     return {
       ok: true,
-      message:
-        liveProvisioned > 0
-          ? `Saved ${rows.length} Students (${liveProvisioned} Live Logins)`
-          : `Saved ${rows.length} ${rows.length === 1 ? 'Student' : 'Students'}`,
+      outcome,
+      message: `${outcome.addedCount} Added • ${outcome.updatedCount} Updated • ${outcome.skippedCount} Skipped`,
     };
   };
 
-  const handleImportValidStaff = async (rows: ParsedFacultyStaffRow[], targetDeptId: string): Promise<SaveResult> => {
+  const handleImportValidStaff = async (
+    rows: ParsedFacultyStaffRow[],
+    targetDeptId: string,
+    duplicateMode: DuplicateImportMode
+  ): Promise<SaveResult & { outcome?: BulkImportOutcome }> => {
     const ok = await ensureStepUp(`Import ${rows.length} faculty/staff record(s)`);
     if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
-    let liveSynced = 0;
+    const defaultBranchCode = defaultDept?.code ?? 'CSE';
+    const isLive = Boolean(isSupabaseConfigured && supabase && user && !user.isDemo);
 
-    // When signed in live, provision real login accounts via Admin-only Edge Function
-    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
-      const payloadUsers = rows.map((row) => {
-        const matchedDept = row.branch_code
-          ? snapshot.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
-          : defaultDept;
-        return {
-          email: row.email,
-          full_name: row.full_name,
-          employee_code: row.employee_id,
-          phone: row.phone || null,
-          roles: row.roles,
-          department_id: matchedDept?.id ?? null,
-          hostel_id: row.matched_hostel_id ?? null,
-        };
-      });
+    let outcome: BulkImportOutcome = {
+      addedCount: 0,
+      updatedCount: 0,
+      skippedCount: 0,
+      failedRows: [],
+      defaultPassword: isLive ? 'Hiet@2026' : undefined,
+    };
+
+    if (isLive && supabase) {
+      const payloadUsers = rows.map((row) => ({
+        entity_type: 'staff' as const,
+        employee_code: row.employee_id,
+        full_name: row.full_name,
+        email: row.email,
+        phone: row.phone || null,
+        gender: row.gender,
+        roles: row.roles,
+        branch_code: row.branch_code || defaultBranchCode,
+        hostel_name: row.hostel_name || null,
+        designation: row.designation || null,
+      }));
       const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
-        body: { users: payloadUsers },
+        body: { duplicateMode, defaultBranchCode, users: payloadUsers },
       });
-      if (fnErr) return { ok: false, error: fnErr.message };
-      const results = (fnData as { results?: Array<{ status: string }> } | null)?.results ?? [];
-      liveSynced = results.filter((r) => r.status === 'created' || r.status === 'existing_updated').length;
+      if (fnErr) {
+        return { ok: false, error: await extractFunctionError(fnErr) };
+      }
+      const parsed = (fnData as Partial<BulkImportOutcome> & { error?: string } | null);
+      if (parsed?.error) {
+        return { ok: false, error: parsed.error };
+      }
+      outcome = {
+        addedCount: Number(parsed?.addedCount ?? 0),
+        updatedCount: Number(parsed?.updatedCount ?? 0),
+        skippedCount: Number(parsed?.skippedCount ?? 0),
+        failedRows: Array.isArray(parsed?.failedRows) ? parsed.failedRows : [],
+        defaultPassword: parsed?.defaultPassword ?? 'Hiet@2026',
+      };
+      void queryClient.invalidateQueries({ queryKey: ['live-admin-counts'] });
     }
 
     campusService.mutate((draft) => {
@@ -297,13 +391,7 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
           };
         });
 
-        if (existing) {
-          existing.fullName = row.full_name;
-          existing.email = row.email;
-          existing.employeeCode = row.employee_id;
-          existing.phone = row.phone || existing.phone;
-          existing.roles = builtRoles;
-        } else {
+        if (!existing) {
           draft.accounts.push({
             id: userId,
             email: row.email,
@@ -315,15 +403,27 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
             roles: builtRoles,
             studentProfile: null,
           });
+          if (!isLive) outcome.addedCount += 1;
+        } else if (duplicateMode === 'update') {
+          existing.fullName = row.full_name;
+          existing.employeeCode = row.employee_id;
+          existing.phone = row.phone || existing.phone;
+          existing.roles = builtRoles;
+          if (!isLive) outcome.updatedCount += 1;
+        } else if (!isLive) {
+          outcome.skippedCount += 1;
         }
       });
     });
 
+    if (isLive && outcome.addedCount === 0 && outcome.updatedCount === 0 && outcome.skippedCount === 0 && outcome.failedRows.length > 0) {
+      return { ok: false, error: outcome.failedRows[0].message };
+    }
+
     return {
       ok: true,
-      message: liveSynced > 0
-        ? `Saved ${rows.length} Records (${liveSynced} Live DB)`
-        : `Saved ${rows.length} Staff Records`,
+      outcome,
+      message: `${outcome.addedCount} Added • ${outcome.updatedCount} Updated • ${outcome.skippedCount} Skipped`,
     };
   };
 

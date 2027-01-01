@@ -161,6 +161,20 @@ describe('Core app reliability & security checks', () => {
     expect(checked.errors).toHaveLength(3);
   });
 
+  it('catches in-file duplicate roll_no and email rows cleanly before import', () => {
+    const dupStudents = [
+      'roll_no,full_name,email,branch_code,semester,section,residence_type,gender,parent_phone',
+      'HIET24CSE001,Aarav Kumar,aarav@hiet.ac.in,CSE,1,A,day_scholar,male,+91 94180 11111',
+      'HIET24CSE001,Aarav Dup,aarav2@hiet.ac.in,CSE,1,A,day_scholar,male,+91 94180 11112',
+      'HIET24CSE002,Neha Verma,aarav@hiet.ac.in,CSE,1,A,day_scholar,female,+91 94180 11113',
+    ].join('\n');
+    const stuRes = parseStudentImportCsv(dupStudents);
+    expect(stuRes.valid).toHaveLength(1);
+    expect(stuRes.errors).toHaveLength(2);
+    expect(stuRes.errors[0].message).toMatch(/Row 2 and Row 3 have duplicate roll_no/i);
+    expect(stuRes.errors[1].message).toMatch(/Row 2 and Row 4 have duplicate email/i);
+  });
+
   it('formats IST confirmation timestamps and returns anonymous complaint tracking codes safely', () => {
     const ts = formatIstSavedTime(new Date('2026-12-26T10:45:00Z'));
     expect(ts).toMatch(/IST$/);

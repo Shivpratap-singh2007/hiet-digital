@@ -291,18 +291,51 @@ async function readSpreadsheetRecords(
 function validateStudentRecords(records: Record<string, unknown>[]): CsvParseSummary<ParsedStudentCsvRow> {
   const valid: ParsedStudentCsvRow[] = [];
   const errors: { row: number; message: string }[] = [];
+  const seenRolls = new Map<string, number>();
+  const seenEmails = new Map<string, number>();
   const normalizedList = normalizeRecords(records);
 
   for (let i = 0; i < normalizedList.length; i += 1) {
+    const rowNum = i + 2;
     const parsed = StudentCsvRowSchema.safeParse(normalizedList[i]);
-    if (parsed.success) {
-      valid.push(parsed.data);
-    } else {
+    if (!parsed.success) {
       errors.push({
-        row: i + 2,
+        row: rowNum,
         message: parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),
       });
+      continue;
     }
+
+    const row = parsed.data;
+    const rollKey = row.roll_no.trim().toUpperCase();
+    const emailKey = row.email.trim().toLowerCase();
+
+    if (seenRolls.has(rollKey)) {
+      errors.push({
+        row: rowNum,
+        message: `Row ${seenRolls.get(rollKey)} and Row ${rowNum} have duplicate roll_no: ${row.roll_no.trim()}`,
+      });
+      continue;
+    }
+    if (seenEmails.has(emailKey)) {
+      errors.push({
+        row: rowNum,
+        message: `Row ${seenEmails.get(emailKey)} and Row ${rowNum} have duplicate email: ${emailKey}`,
+      });
+      continue;
+    }
+
+    seenRolls.set(rollKey, rowNum);
+    seenEmails.set(emailKey, rowNum);
+    valid.push({
+      ...row,
+      roll_no: row.roll_no.trim(),
+      full_name: row.full_name.trim(),
+      email: emailKey,
+      branch_code: row.branch_code.trim().toUpperCase(),
+      section: row.section.trim().toUpperCase() || 'A',
+      parent_phone: row.parent_phone.trim(),
+    });
   }
 
   return { valid, errors };
@@ -314,7 +347,8 @@ function validateStaffRecords(
 ): CsvParseSummary<ParsedFacultyStaffRow> {
   const valid: ParsedFacultyStaffRow[] = [];
   const errors: { row: number; message: string }[] = [];
-  const seenIds = new Set<string>();
+  const seenIds = new Map<string, number>();
+  const seenEmails = new Map<string, number>();
   const normalizedList = normalizeRecords(records);
 
   for (let i = 0; i < normalizedList.length; i += 1) {
@@ -330,8 +364,19 @@ function validateStaffRecords(
 
     const row = base.data;
     const empKey = row.employee_id.trim().toUpperCase();
+    const emailKey = row.email.trim().toLowerCase();
     if (seenIds.has(empKey)) {
-      errors.push({ row: rowNum, message: `Duplicate employee_id "${row.employee_id}" in file.` });
+      errors.push({
+        row: rowNum,
+        message: `Row ${seenIds.get(empKey)} and Row ${rowNum} have duplicate employee_id: ${row.employee_id.trim()}`,
+      });
+      continue;
+    }
+    if (seenEmails.has(emailKey)) {
+      errors.push({
+        row: rowNum,
+        message: `Row ${seenEmails.get(emailKey)} and Row ${rowNum} have duplicate email: ${emailKey}`,
+      });
       continue;
     }
 
@@ -360,11 +405,12 @@ function validateStaffRecords(
       matchedHostelType = hMatch.hostelType;
     }
 
-    seenIds.add(empKey);
+    seenIds.set(empKey, rowNum);
+    seenEmails.set(emailKey, rowNum);
     valid.push({
       employee_id: row.employee_id.trim(),
       full_name: row.full_name.trim(),
-      email: row.email.trim().toLowerCase(),
+      email: emailKey,
       phone: row.phone.trim(),
       gender: row.gender,
       roles: roleCheck.roles,
