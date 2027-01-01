@@ -24,6 +24,7 @@ import type { ParsedFacultyStaffRow, ParsedStudentCsvRow } from '@/lib/csvParser
 import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { useAuth } from '@/context/AuthContext';
 import { useStepUpAuth } from '@/context/StepUpAuthContext';
+import { revokeAllSessionsForUserByAdmin } from '@/services/sessionTracker';
 import { BulkStudentImportCard } from '@/components/admin/BulkStudentImportCard';
 import { TwoFactorSetupCard } from '@/components/auth/TwoFactorSetupCard';
 import { ActiveDevicesCard } from '@/components/auth/ActiveDevicesCard';
@@ -142,7 +143,12 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     if (stagedDeviceResets.length === 0) return { ok: false, error: 'Select at least one device to reset.' };
     const ok = await ensureStepUp(`Reset bound phone locks for ${stagedDeviceResets.length} account(s)`);
     if (!ok) return { ok: false, error: 'Identity verification cancelled. Device locks remain unchanged.' };
-    stagedDeviceResets.forEach((uid) => campusService.resetBoundDeviceId(uid));
+    stagedDeviceResets.forEach((uid) => {
+      campusService.resetBoundDeviceId(uid);
+      if (user && !user.isDemo) {
+        void revokeAllSessionsForUserByAdmin(uid);
+      }
+    });
     const count = stagedDeviceResets.length;
     setStagedDeviceResets([]);
     setSelectedDevices([]);
@@ -153,6 +159,26 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     const ok = await ensureStepUp(`Import ${rows.length} student record(s)`);
     if (!ok) return { ok: false, error: 'Identity verification cancelled. Import aborted.' };
     const targetDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
+    let liveProvisioned = 0;
+
+    if (isSupabaseConfigured && supabase && user && !user.isDemo) {
+      const payloadUsers = rows.map((row) => ({
+        email: row.email,
+        full_name: row.full_name,
+        employee_code: row.roll_no,
+        phone: row.parent_phone || null,
+        roles: ['student'],
+        department_id: targetDept?.id ?? null,
+        hostel_id: null,
+      }));
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
+        body: { users: payloadUsers },
+      });
+      if (fnErr) return { ok: false, error: fnErr.message };
+      const results = (fnData as { results?: Array<{ status: string }> } | null)?.results ?? [];
+      liveProvisioned = results.filter((r) => r.status === 'created' || r.status === 'existing_updated').length;
+    }
+
     campusService.mutate((draft) => {
       rows.forEach((row) => {
         const exists = draft.accounts.some(
@@ -202,7 +228,10 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
 
     return {
       ok: true,
-      message: `Saved ${rows.length} ${rows.length === 1 ? 'Student' : 'Students'}`,
+      message:
+        liveProvisioned > 0
+          ? `Saved ${rows.length} Students (${liveProvisioned} Live Logins)`
+          : `Saved ${rows.length} ${rows.length === 1 ? 'Student' : 'Students'}`,
     };
   };
 
@@ -212,48 +241,28 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     const defaultDept = snapshot.departments.find((d) => d.id === targetDeptId) ?? snapshot.departments[0];
     let liveSynced = 0;
 
-    // When signed in live, validate and persist matching existing profiles & multi-role grants FIRST
+    // When signed in live, provision real login accounts via Admin-only Edge Function
     if (isSupabaseConfigured && supabase && user && !user.isDemo) {
-      for (const row of rows) {
-        const { data: matchedProfile, error: lookupErr } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('email', row.email)
-          .maybeSingle();
-        if (lookupErr) return { ok: false, error: lookupErr.message };
-        if (!matchedProfile?.id) continue;
-
-        const targetUserId = String(matchedProfile.id);
-        const { error: profErr } = await supabase
-          .from('profiles')
-          .update({
-            full_name: row.full_name,
-            employee_code: row.employee_id,
-            phone: row.phone || null,
-          })
-          .eq('id', targetUserId);
-        if (profErr) return { ok: false, error: profErr.message };
-
+      const payloadUsers = rows.map((row) => {
         const matchedDept = row.branch_code
           ? snapshot.departments.find((d) => d.code.toLowerCase() === row.branch_code.toLowerCase()) ?? defaultDept
           : defaultDept;
-
-        const roleInserts = row.roles.map((role) => ({
-          user_id: targetUserId,
-          role,
-          department_id: role === 'faculty' || role === 'hod' || role === 'class_incharge' ? matchedDept?.id ?? null : null,
-          class_id: null,
-          hostel_id: role === 'warden' ? row.matched_hostel_id : null,
-          is_active: true,
-        }));
-
-        const { error: roleErr } = await supabase.from('user_roles').upsert(roleInserts, {
-          onConflict: 'user_id,role,department_id,class_id,hostel_id',
-          ignoreDuplicates: true,
-        });
-        if (roleErr) return { ok: false, error: roleErr.message };
-        liveSynced += 1;
-      }
+        return {
+          email: row.email,
+          full_name: row.full_name,
+          employee_code: row.employee_id,
+          phone: row.phone || null,
+          roles: row.roles,
+          department_id: matchedDept?.id ?? null,
+          hostel_id: row.matched_hostel_id ?? null,
+        };
+      });
+      const { data: fnData, error: fnErr } = await supabase.functions.invoke('provision-campus-users', {
+        body: { users: payloadUsers },
+      });
+      if (fnErr) return { ok: false, error: fnErr.message };
+      const results = (fnData as { results?: Array<{ status: string }> } | null)?.results ?? [];
+      liveSynced = results.filter((r) => r.status === 'created' || r.status === 'existing_updated').length;
     }
 
     campusService.mutate((draft) => {

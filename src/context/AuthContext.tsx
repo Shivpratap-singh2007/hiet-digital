@@ -3,6 +3,12 @@ import { isSupabaseConfigured, supabase } from '@/config/supabaseClient';
 import { getOrCreateDeviceId } from '@/lib/deviceId';
 import { GENERIC_AUTH_ERROR } from '@/lib/securityGuards';
 import { detectDeviceLabel } from '@/components/auth/ActiveDevicesCard';
+import {
+  formatAuthError,
+  registerCurrentDeviceSession,
+  revokeCurrentDeviceSession,
+  startSessionRevocationGuard,
+} from '@/services/sessionTracker';
 import { campusService } from '@/services/campusService';
 import type { AppRole } from '@/config/constants';
 import type { HostelType, StudentProfile, UserAccount, UserRoleAssignment } from '@/types';
@@ -140,6 +146,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             data.session.user.email ?? ''
           );
           if (active && liveAccount) {
+            void registerCurrentDeviceSession(liveAccount.id);
             campusService.setLiveSession(true, liveAccount.id);
             setUser(liveAccount);
             setIsLoading(false);
@@ -168,6 +175,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [syncFromStore]);
 
+  // Enforce instant remote logout if this device token is revoked from another session or by Admin
+  useEffect(() => {
+    if (!user || user.isDemo || !isSupabaseConfigured || !supabase) return;
+    const stopGuard = startSessionRevocationGuard(user.id, () => {
+      void supabase?.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      campusService.setLiveSession(false, null);
+      window.localStorage.removeItem(ACTIVE_ROLE_KEY);
+      window.localStorage.removeItem(SESSION_KEY);
+      setUser(null);
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login?reason=revoked';
+      }
+    });
+    return () => stopGuard();
+  }, [user]);
+
   const login = useCallback(async (identifier: string, password: string) => {
     const clean = identifier.trim().toLowerCase();
     if (!clean || !password) {
@@ -195,7 +218,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const liveAccount = await hydrateSupabaseAccount(data.user.id, data.user.email ?? clean);
         if (liveAccount) {
-          // Track active device asynchronously for remote session visibility & revocation
+          void registerCurrentDeviceSession(liveAccount.id);
+          // Track legacy user_devices record asynchronously
           void supabase
             .from('user_devices')
             .upsert(
@@ -217,9 +241,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return { success: true };
         }
       }
-      // Single unified auth error text stops attackers from enumerating valid accounts
       if (!DEMO_ENABLED) {
-        return { success: false, error: GENERIC_AUTH_ERROR };
+        return {
+          success: false,
+          error: error ? formatAuthError(error.message) : GENERIC_AUTH_ERROR,
+        };
       }
     }
 
@@ -262,6 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const liveAccount = await hydrateSupabaseAccount(authUser.id, authUser.email ?? '');
     if (!liveAccount) return { success: false, error: 'No campus profile linked to this account.' };
 
+    void registerCurrentDeviceSession(liveAccount.id);
     window.localStorage.removeItem(ACTIVE_ROLE_KEY);
     window.localStorage.removeItem(SESSION_KEY);
     campusService.setLiveSession(true, liveAccount.id);
@@ -282,13 +309,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut().catch(() => undefined);
+      if (user && !user.isDemo) {
+        await revokeCurrentDeviceSession(user.id);
+      }
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     }
     campusService.setLiveSession(false, null);
     window.localStorage.removeItem(ACTIVE_ROLE_KEY);
     window.localStorage.removeItem(SESSION_KEY);
     setUser(null);
-  }, []);
+  }, [user]);
 
   const refreshUser = useCallback(() => {
     const activeId = typeof window !== 'undefined' ? window.localStorage.getItem(SESSION_KEY) : null;

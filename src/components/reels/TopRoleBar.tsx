@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Bell, Compass, Link2, LogOut, Menu, Moon, Search, ShieldAlert, Sun } from 'lucide-react';
+import { Bell, Compass, Link2, LogOut, Menu, Moon, Search, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useTheme } from '@/context/ThemeContext';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
 import { BottomSheetDrawer } from '@/components/reels/BottomSheetDrawer';
+import { AccountSecuritySheet } from '@/components/auth/AccountSecuritySheet';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { cn } from '@/lib/cn';
 
@@ -37,6 +38,7 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
   const { activeRole } = useRole();
   const { isDark, toggleTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   const showSosInlineMobile = activeRole === 'student' || activeRole === 'security_guard';
 
@@ -156,6 +158,17 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
               </button>
             </Tooltip>
 
+            <Tooltip label="Account & Security">
+              <button
+                type="button"
+                onClick={() => setSecurityOpen(true)}
+                className="w-8 h-8 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-[#E2E8F0] flex items-center justify-center text-[#090D16] active:scale-95 transition-all cursor-pointer"
+                aria-label="Account and Security"
+              >
+                <ShieldCheck className="w-4 h-4" />
+              </button>
+            </Tooltip>
+
             <Tooltip label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
               <button
                 type="button"
@@ -203,6 +216,18 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
         maxWidthClass="max-w-md"
       >
         <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setSecurityOpen(true);
+            }}
+            className="w-full p-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] flex items-center gap-3 text-left text-xs font-bold text-[#090D16]"
+          >
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Account &amp; Security</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -267,6 +292,11 @@ export const TopRoleBar: React.FC<TopRoleBarProps> = ({
           </button>
         </div>
       </BottomSheetDrawer>
+
+      <AccountSecuritySheet
+        isOpen={securityOpen}
+        onClose={() => setSecurityOpen(false)}
+      />
     </>
   );
 };

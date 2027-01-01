@@ -5,6 +5,8 @@ import { LoadShedError, PriorityLoadShedder } from '@/lib/loadShedder';
 import { indexedDbStore } from '@/lib/indexedDbStore';
 import { campusService } from '@/services/campusService';
 import { isChunkLoadError } from '@/utils/lazyWithRetry';
+import { detectClientDeviceInfo, formatAuthError } from '@/services/sessionTracker';
+import { evaluatePasswordStrength } from '@/pages/ResetPasswordPage';
 
 function fakeJwt(role: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -93,5 +95,18 @@ describe('Smoke checks — boot, login safety, load shedding & storage', () => {
     ).toBe(true);
     expect(isChunkLoadError(new Error('ChunkLoadError: Loading chunk 42 failed'))).toBe(true);
     expect(isChunkLoadError(new Error('Invalid email or password'))).toBe(false);
+  });
+
+  it('formats plain auth errors, detects client device info, and scores password strength', () => {
+    expect(formatAuthError('Invalid login credentials')).toMatch(/Incorrect email or password/i);
+    expect(formatAuthError('Email not confirmed')).toMatch(/not confirmed/i);
+
+    const info = detectClientDeviceInfo();
+    expect(info.device_token.length).toBeGreaterThan(6);
+    expect(['mobile', 'tablet', 'desktop']).toContain(info.device_type);
+
+    expect(evaluatePasswordStrength('abc').label).toBe('Weak');
+    expect(evaluatePasswordStrength('hiet2026').label).toBe('Medium');
+    expect(evaluatePasswordStrength('Hiet@2026!Strong').label).toBe('Strong');
   });
 });

@@ -20,6 +20,9 @@ const MdCommandCenterPage = lazyWithRetry(() =>
 const AdminSetupPage = lazyWithRetry(() =>
   import('@/pages/AdminSetupPage').then((m) => ({ default: m.default ?? m.AdminSetupPage }))
 );
+const ResetPasswordPage = lazyWithRetry(() =>
+  import('@/pages/ResetPasswordPage').then((m) => ({ default: m.default ?? m.ResetPasswordPage }))
+);
 const ParentPortalPage = lazyWithRetry(() =>
   import('@/pages/ParentPortalPage').then((m) => ({ default: m.ParentPortalPage }))
 );
@@ -150,6 +153,7 @@ export const AppRouter: React.FC = () => {
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginRedirectGate />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           <Route
             path="/app"

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, ChevronLeft, Download, GraduationCap, Link2, LogOut, Moon, Search, ShieldAlert, Sun, WifiOff } from 'lucide-react';
+import { Bell, ChevronLeft, Download, GraduationCap, Link2, LogOut, Moon, Search, ShieldAlert, ShieldCheck, Sun, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useTheme } from '@/context/ThemeContext';
 import { getNavigationForActiveRole } from '@/components/layout/navigationConfig';
 import { RoleSwitcher } from '@/components/layout/RoleSwitcher';
+import { AccountSecuritySheet } from '@/components/auth/AccountSecuritySheet';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useToast } from '@/components/ui/ToastProvider';
 import { Button } from '@/components/ui/Primitives';
@@ -27,6 +28,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
   const { pushToast } = useToast();
   const isOnline = useOnlineStatus();
   const [clock, setClock] = useState(() => formatIstClock());
+  const [securityOpen, setSecurityOpen] = useState(false);
 
   const handleCopyDeepLink = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -115,6 +117,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
           </button>
           <button
             type="button"
+            onClick={() => setSecurityOpen(true)}
+            className="p-2 rounded-xl text-slate-200 hover:bg-white/10 active:scale-95 transition-all"
+            aria-label="Account and Security"
+          >
+            <ShieldCheck className="w-[18px] h-[18px]" />
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/app/notices')}
             className="p-2 rounded-xl text-slate-200 hover:bg-white/10 active:scale-95 transition-all"
             aria-label="Notifications"
@@ -191,6 +201,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
           </Tooltip>
+          <Tooltip label="Account & Security">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setSecurityOpen(true)}
+              aria-label="Account and Security"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </Button>
+          </Tooltip>
           <Tooltip label="Campus notices">
             <Button
               type="button"
@@ -218,6 +239,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ onOpenCommandSearch }) => 
           )}
         </div>
       </header>
+
+      <AccountSecuritySheet
+        isOpen={securityOpen}
+        onClose={() => setSecurityOpen(false)}
+      />
     </>
   );
 };
