@@ -682,3 +682,5 @@ export const AdminSetupPage: React.FC<{ initialTab?: AdminSetupTab }> = ({ initi
     </div>
   );
 };
+
+export default AdminSetupPage;

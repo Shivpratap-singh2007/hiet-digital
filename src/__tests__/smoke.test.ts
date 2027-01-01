@@ -4,6 +4,7 @@ import { isAllowedRedirectUrl, sanitizeRedirectPath } from '@/lib/securityGuards
 import { LoadShedError, PriorityLoadShedder } from '@/lib/loadShedder';
 import { indexedDbStore } from '@/lib/indexedDbStore';
 import { campusService } from '@/services/campusService';
+import { isChunkLoadError } from '@/utils/lazyWithRetry';
 
 function fakeJwt(role: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -84,5 +85,13 @@ describe('Smoke checks — boot, login safety, load shedding & storage', () => {
     expect(snap.accounts.length).toBeGreaterThan(0);
     expect(snap.departments.length).toBeGreaterThan(0);
     expect(snap.campusZones.length).toBeGreaterThan(0);
+  });
+
+  it('detects dynamic chunk/module fetch errors for loop-safe auto-reload', () => {
+    expect(
+      isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://hiet-digital.vercel.app/assets/AdminSetupPage-CQEQTsR7.js'))
+    ).toBe(true);
+    expect(isChunkLoadError(new Error('ChunkLoadError: Loading chunk 42 failed'))).toBe(true);
+    expect(isChunkLoadError(new Error('Invalid email or password'))).toBe(false);
   });
 });

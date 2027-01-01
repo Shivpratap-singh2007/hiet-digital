@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
@@ -6,122 +6,123 @@ import { RoleGuard } from '@/routes/RoleGuard';
 import { ResidenceGuard } from '@/routes/ResidenceGuard';
 import { AdminAccessGateway } from '@/components/auth/AdminAccessGateway';
 import { SkeletonBlock } from '@/components/ui/Primitives';
+import { lazyWithRetry } from '@/utils/lazyWithRetry';
 
 import { LoginPage } from '@/pages/LoginPage';
 
-// Lazy-loaded role dashboards and modules for fast mobile 4G loads
-const DashboardRouterPage = lazy(() =>
+// Lazy-loaded role dashboards and modules with loop-safe chunk recovery
+const DashboardRouterPage = lazyWithRetry(() =>
   import('@/pages/DashboardRouterPage').then((m) => ({ default: m.DashboardRouterPage }))
 );
-const MdCommandCenterPage = lazy(() =>
+const MdCommandCenterPage = lazyWithRetry(() =>
   import('@/pages/MdCommandCenterPage').then((m) => ({ default: m.MdCommandCenterPage }))
 );
-const AdminSetupPage = lazy(() =>
-  import('@/pages/AdminSetupPage').then((m) => ({ default: m.AdminSetupPage }))
+const AdminSetupPage = lazyWithRetry(() =>
+  import('@/pages/AdminSetupPage').then((m) => ({ default: m.default ?? m.AdminSetupPage }))
 );
-const ParentPortalPage = lazy(() =>
+const ParentPortalPage = lazyWithRetry(() =>
   import('@/pages/ParentPortalPage').then((m) => ({ default: m.ParentPortalPage }))
 );
-const IdCardPage = lazy(() =>
+const IdCardPage = lazyWithRetry(() =>
   import('@/pages/modules/IdCardPage').then((m) => ({ default: m.IdCardPage }))
 );
-const AttendancePage = lazy(() =>
+const AttendancePage = lazyWithRetry(() =>
   import('@/pages/modules/AttendancePage').then((m) => ({ default: m.AttendancePage }))
 );
-const RiskCompliancePage = lazy(() =>
+const RiskCompliancePage = lazyWithRetry(() =>
   import('@/pages/modules/RiskCompliancePage').then((m) => ({ default: m.RiskCompliancePage }))
 );
-const AcademicsHubPage = lazy(() =>
+const AcademicsHubPage = lazyWithRetry(() =>
   import('@/pages/modules/AcademicsHubPage').then((m) => ({ default: m.AcademicsHubPage }))
 );
-const TimetablePage = lazy(() =>
+const TimetablePage = lazyWithRetry(() =>
   import('@/pages/modules/TimetablePage').then((m) => ({ default: m.TimetablePage }))
 );
-const SyllabusPage = lazy(() =>
+const SyllabusPage = lazyWithRetry(() =>
   import('@/pages/modules/SyllabusPage').then((m) => ({ default: m.SyllabusPage }))
 );
-const PyqsPage = lazy(() =>
+const PyqsPage = lazyWithRetry(() =>
   import('@/pages/modules/PyqsPage').then((m) => ({ default: m.PyqsPage }))
 );
-const AssignmentsPage = lazy(() =>
+const AssignmentsPage = lazyWithRetry(() =>
   import('@/pages/modules/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
 );
-const HptuCalculatorPage = lazy(() =>
+const HptuCalculatorPage = lazyWithRetry(() =>
   import('@/pages/modules/HptuCalculatorPage').then((m) => ({ default: m.HptuCalculatorPage }))
 );
-const ResultsPage = lazy(() =>
+const ResultsPage = lazyWithRetry(() =>
   import('@/pages/modules/ResultsPage').then((m) => ({ default: m.ResultsPage }))
 );
-const DoubtsPage = lazy(() =>
+const DoubtsPage = lazyWithRetry(() =>
   import('@/pages/modules/DoubtsPage').then((m) => ({ default: m.DoubtsPage }))
 );
-const TransportPage = lazy(() =>
+const TransportPage = lazyWithRetry(() =>
   import('@/pages/modules/TransportPage').then((m) => ({ default: m.TransportPage }))
 );
-const MessPage = lazy(() =>
+const MessPage = lazyWithRetry(() =>
   import('@/pages/modules/MessPage').then((m) => ({ default: m.MessPage }))
 );
-const CanteenPage = lazy(() =>
+const CanteenPage = lazyWithRetry(() =>
   import('@/pages/modules/CanteenPage').then((m) => ({ default: m.CanteenPage }))
 );
-const AdmitCardPage = lazy(() =>
+const AdmitCardPage = lazyWithRetry(() =>
   import('@/pages/modules/AdmitCardPage').then((m) => ({ default: m.AdmitCardPage }))
 );
-const ExamSeatingPage = lazy(() =>
+const ExamSeatingPage = lazyWithRetry(() =>
   import('@/pages/modules/ExamSeatingPage').then((m) => ({ default: m.ExamSeatingPage }))
 );
-const FeesPage = lazy(() =>
+const FeesPage = lazyWithRetry(() =>
   import('@/pages/modules/FeesPage').then((m) => ({ default: m.FeesPage }))
 );
-const NoDuesPage = lazy(() =>
+const NoDuesPage = lazyWithRetry(() =>
   import('@/pages/modules/NoDuesPage').then((m) => ({ default: m.NoDuesPage }))
 );
-const PlacementsPage = lazy(() =>
+const PlacementsPage = lazyWithRetry(() =>
   import('@/pages/modules/PlacementsPage').then((m) => ({ default: m.PlacementsPage }))
 );
-const ResumeAtsPage = lazy(() =>
+const ResumeAtsPage = lazyWithRetry(() =>
   import('@/pages/modules/ResumeAtsPage').then((m) => ({ default: m.ResumeAtsPage }))
 );
-const InterviewBankPage = lazy(() =>
+const InterviewBankPage = lazyWithRetry(() =>
   import('@/pages/modules/InterviewBankPage').then((m) => ({ default: m.InterviewBankPage }))
 );
-const AlumniPage = lazy(() =>
+const AlumniPage = lazyWithRetry(() =>
   import('@/pages/modules/AlumniPage').then((m) => ({ default: m.AlumniPage }))
 );
-const GatePassPage = lazy(() =>
+const GatePassPage = lazyWithRetry(() =>
   import('@/pages/modules/GatePassPage').then((m) => ({ default: m.GatePassPage }))
 );
-const HostelPage = lazy(() =>
+const HostelPage = lazyWithRetry(() =>
   import('@/pages/modules/HostelPage').then((m) => ({ default: m.HostelPage }))
 );
-const HealthLeavePage = lazy(() =>
+const HealthLeavePage = lazyWithRetry(() =>
   import('@/pages/modules/HealthLeavePage').then((m) => ({ default: m.HealthLeavePage }))
 );
-const SecurityGatePage = lazy(() =>
+const SecurityGatePage = lazyWithRetry(() =>
   import('@/pages/modules/SecurityGatePage').then((m) => ({ default: m.SecurityGatePage }))
 );
-const ComplaintsPage = lazy(() =>
+const ComplaintsPage = lazyWithRetry(() =>
   import('@/pages/modules/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage }))
 );
-const MaintenancePage = lazy(() =>
+const MaintenancePage = lazyWithRetry(() =>
   import('@/pages/modules/MaintenancePage').then((m) => ({ default: m.MaintenancePage }))
 );
-const LostFoundPage = lazy(() =>
+const LostFoundPage = lazyWithRetry(() =>
   import('@/pages/modules/LostFoundPage').then((m) => ({ default: m.LostFoundPage }))
 );
-const AchievementsPage = lazy(() =>
+const AchievementsPage = lazyWithRetry(() =>
   import('@/pages/modules/AchievementsPage').then((m) => ({ default: m.AchievementsPage }))
 );
-const LibraryPage = lazy(() =>
+const LibraryPage = lazyWithRetry(() =>
   import('@/pages/modules/LibraryPage').then((m) => ({ default: m.LibraryPage }))
 );
-const EventsPage = lazy(() =>
+const EventsPage = lazyWithRetry(() =>
   import('@/pages/modules/EventsPage').then((m) => ({ default: m.EventsPage }))
 );
-const GalleryPage = lazy(() =>
+const GalleryPage = lazyWithRetry(() =>
   import('@/pages/modules/GalleryPage').then((m) => ({ default: m.GalleryPage }))
 );
-const NoticesPage = lazy(() =>
+const NoticesPage = lazyWithRetry(() =>
   import('@/pages/modules/NoticesPage').then((m) => ({ default: m.NoticesPage }))
 );
 

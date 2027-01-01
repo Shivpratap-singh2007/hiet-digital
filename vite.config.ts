@@ -120,6 +120,7 @@ export default defineConfig({
     brotliGzipPrecompress(),
   ],
   build: {
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks: {
